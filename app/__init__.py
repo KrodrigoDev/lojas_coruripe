@@ -17,8 +17,8 @@ def create_app(extra=None):
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     db.iniciar(app)
 
-    from .rotas import acesso, admin, ajuda, caixa, clientes, compras, estoque, financeiro, produtos, relatorios, vendas
-    for m in (acesso, admin, ajuda, caixa, clientes, compras, estoque, financeiro, produtos, relatorios, vendas):
+    from .rotas import acerto, acesso, admin, ajuda, caixa, clientes, compras, estoque, financeiro, mensalidades, produtos, relatorios, vendas
+    for m in (acerto, acesso, admin, ajuda, caixa, clientes, compras, estoque, financeiro, mensalidades, produtos, relatorios, vendas):
         app.register_blueprint(m.bp)
 
     @app.get("/saude")
@@ -30,11 +30,12 @@ def create_app(extra=None):
             app.logger.exception("banco fora do ar")
             return jsonify(situacao="sem banco"), 503
 
+    from .servicos.mensalidades import aviso
     app.before_request(seguranca.antes)
     app.after_request(seguranca.depois)
     for nome in ("brl", "numero", "pct", "dh", "hora", "dia", "negrito"):
         app.add_template_filter(getattr(util, nome))
-    app.jinja_env.globals.update(pode=seguranca.pode, hoje=util.hoje)
+    app.jinja_env.globals.update(pode=seguranca.pode, hoje=util.hoje, aviso_mensalidade=aviso)
     app.jinja_env.trim_blocks = app.jinja_env.lstrip_blocks = True
 
     app.register_error_handler(util.ErroNegocio, seguranca.erro_na_tela)

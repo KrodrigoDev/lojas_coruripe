@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block titulo %}Acesso bloqueado{% endblock %}
+{% block corpo %}<main class="porta"><div class="caixa larga"><h1>{{ g.loja.nome }}: acesso bloqueado</h1>
+{% if pode('gerente') %}<p class="suave">Há mensalidade do sistema em atraso. Os dados da loja estão guardados, e o acesso volta quando o pagamento for confirmado.</p>
+<div class="form"><table class="lista"><tbody>{% for x in abertas %}<tr><td><b>{{ x.mes|capitalize }}</b><div class="p suave">Venceu em {{ x.vencimento|dia }}</div></td><td class="num"><b>{{ x.valor|brl }}</b></td></tr>{% endfor %}</tbody></table>
+{% if cobranca %}{% include 'mensalidades/_pagar.html' %}{% endif %}</div>
+{% else %}<p class="suave">Fale com o gerente da loja.</p>{% endif %}
+<p>&nbsp;</p><div class="acoes"><a class="btn" href="/">Tentar de novo</a>{% if g.lojas|length > 1 %}<a class="btn" href="{{ url_for('acesso.escolher_loja') }}">Trocar de loja</a>{% endif %}<form method="post" action="{{ url_for('acesso.sair') }}"><button class="btn limpo">Sair</button></form></div></div></main>{% endblock %}

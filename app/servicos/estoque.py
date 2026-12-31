@@ -24,6 +24,13 @@ def travar(loja_id, variacoes):
                 " ORDER BY variacao_id FOR UPDATE", l=loja_id, v=sorted(set(variacoes)))
 
 
+def travar_pares(pares):
+    """O mesmo para peças de mais de uma loja: [(loja_id, variacao_id)]."""
+    pares = sorted(set(pares))
+    db.executar("SELECT 1 FROM estoque_saldo WHERE (loja_id, variacao_id) IN (SELECT * FROM unnest(CAST(:l AS bigint[]), CAST(:v AS bigint[])))"
+                " ORDER BY loja_id, variacao_id FOR UPDATE", l=[p[0] for p in pares], v=[p[1] for p in pares])
+
+
 def reservar(loja_id, variacao_id, quantidade):
     """Quantidade negativa solta a reserva."""
     r = db.executar("UPDATE estoque_saldo SET reservado = reservado + :q WHERE loja_id = :l AND variacao_id = :v"
@@ -156,11 +163,11 @@ def pedidos_abertos(loja_id, variacoes):
     """Para quem cada peça está separada, do pedido mais antigo para o mais novo."""
     from .catalogo import JUNTA
     return db.todos(f"""
-        SELECT v.id, v.numero, v.criado_em, coalesce(c.nome,'Cliente avulso') cliente, u.nome vendedor, i.variacao_id, va.produto_id, i.quantidade,
+        SELECT v.id, v.numero, v.criado_em, v.loja_id, l.nome loja, coalesce(c.nome,'Cliente avulso') cliente, u.nome vendedor, i.variacao_id, va.produto_id, i.quantidade,
           coalesce(nullif(concat_ws(' ', co.nome, nullif(ta.nome,'Único')),''), 'Única') peca
-        FROM venda v JOIN venda_item i ON i.venda_id = v.id JOIN usuario u ON u.id = v.vendedor_id LEFT JOIN cliente c ON c.id = v.cliente_id
+        FROM venda v JOIN venda_item i ON i.venda_id = v.id JOIN loja l ON l.id = v.loja_id JOIN usuario u ON u.id = v.vendedor_id LEFT JOIN cliente c ON c.id = v.cliente_id
           JOIN {JUNTA.strip()} ON va.id = i.variacao_id
-        WHERE v.loja_id = :l AND v.tipo = 'pedido' AND v.situacao = 'aberta' AND i.variacao_id = ANY(:v) ORDER BY v.criado_em, i.id""", l=loja_id, v=list(variacoes))
+        WHERE i.loja_id = :l AND v.tipo = 'pedido' AND v.situacao = 'aberta' AND i.variacao_id = ANY(:v) ORDER BY v.criado_em, i.id""", l=loja_id, v=list(variacoes))
 
 
 def _grade(xs):

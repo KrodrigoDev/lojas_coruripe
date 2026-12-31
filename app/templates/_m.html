@@ -15,11 +15,16 @@
 {%- elif s == 'enviada' %}<span class="selo aviso">{{ ic('caminhao') }}A caminho</span>{% endif -%}
 {% endmacro %}
 {% macro entrega(s) %}{{ {'a_entregar': 'A entregar', 'em_rota': 'Saiu para entrega', 'entregue': 'Entregue'}[s] }}{% endmacro %}
-{% macro separados(pedidos, com_peca=true) %}<ul class="separados">{% for x in pedidos %}<li><a href="{{ url_for('vendas.ver', venda_id=x.id) }}"><b>Pedido {{ x.numero }}</b> · {{ x.cliente }}</a><span>{{ x.quantidade }}{% if com_peca %}x {{ x.peca }}{% else %} peça{{ 's' if x.quantidade != 1 }}{% endif %} · desde {{ x.criado_em|dia }} · {{ x.vendedor }}</span></li>{% endfor %}</ul>{% endmacro %}
+{% macro separados(pedidos, com_peca=true) %}<ul class="separados">{% for x in pedidos %}<li>{% if x.loja_id in g.lojas|map(attribute='id') %}<a href="{{ url_for('vendas.ver', venda_id=x.id) }}"><b>Pedido {{ x.numero }}</b> · {{ x.cliente }}</a>{% else %}<b>Pedido {{ x.numero }}</b>{% endif %}{% if x.loja_id != g.loja.id %}<span>feito na {{ x.loja }}</span>{% endif %}<span>{{ x.quantidade }}{% if com_peca %}x {{ x.peca }}{% else %} peça{{ 's' if x.quantidade != 1 }}{% endif %} · desde {{ x.criado_em|dia }} · {{ x.vendedor }}</span></li>{% endfor %}</ul>{% endmacro %}
 {% macro vazio(icone, texto) %}<div class="vazio">{{ ic(icone) }}<p>{{ texto }}</p>{{ caller() if caller }}</div>{% endmacro %}
 {% macro janela(id, titulo) %}
 <dialog id="{{ id }}" aria-label="{{ titulo }}"><div class="cab"><h2>{{ titulo }}</h2><button class="btn redondo limpo" type="button" data-fecha aria-label="Fechar">{{ ic('fechar') }}</button></div>{{ caller() }}</dialog>
 {% endmacro %}
+{% macro apagar_caixa(rota, vendas, texto) %}<form method="post" class="form" action="{{ rota }}"><p>{{ texto }}</p>
+{% if vendas %}<p class="recado aviso">{{ ic('aviso') }}{{ vendas }} venda{{ 's serão canceladas' if vendas > 1 else ' será cancelada' }}. As peças voltam ao estoque e o valor sai dos relatórios.</p>{% endif %}
+{{ campo('motivo', 'Motivo', 'Teste', 'text', '', True, 'maxlength="150"') }}<label class="marca"><input type="checkbox" name="certeza" value="1" required>Entendi que isso não pode ser desfeito</label><button class="btn perigo">Apagar caixa</button></form>{% endmacro %}
+{% macro copiar(chave) %}<div class="com-botao pix"><input class="entrada" readonly value="{{ chave }}" aria-label="Chave Pix"><button class="btn azul" type="button" data-copia="{{ chave }}">Copiar chave</button></div>{% endmacro %}
+{% macro divisao(v) %}<div class="divisao">{% for x in v.divisao %}<div class="{{ 'outra' if x.loja_id != v.loja_id }}"><b>{{ x.nome }}</b><b class="num">{{ x.valor|brl }}</b><span class="p">{{ x.pecas }} peça{{ 's' if x.pecas != 1 }}</span></div>{% endfor %}</div>{% endmacro %}
 {% macro paginas(pagina, tem_mais) %}
 {% if pagina > 1 or tem_mais %}<nav class="paginas" aria-label="Páginas">{% if pagina > 1 %}<a class="btn" href="{{ url_for(request.endpoint, **dict(request.args, pagina=pagina-1)) }}">Anterior</a>{% endif %}{% if tem_mais %}<a class="btn" href="{{ url_for(request.endpoint, **dict(request.args, pagina=pagina+1)) }}">Próxima</a>{% endif %}</nav>{% endif %}
 {% endmacro %}

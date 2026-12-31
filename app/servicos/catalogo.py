@@ -66,6 +66,20 @@ def variacoes(produto_ids, loja_id, so_ativas=True):
         ORDER BY co.nome NULLS FIRST, ta.grade, ta.ordem, va.id""", p=list(produto_ids), l=loja_id, hoje=hoje(), ativas=so_ativas)
 
 
+def outras_lojas():
+    """Lojas de onde também se pode vender: ativas e sem bloqueio."""
+    return db.todos("SELECT id, nome FROM loja WHERE id <> :l AND ativa AND bloqueada_em IS NULL ORDER BY nome", l=g.loja["id"])
+
+
+def em_outras(produto_ids):
+    """{variacao_id: [{id, nome, disponivel}]} só com as lojas que têm a peça."""
+    achadas = {}
+    for x in db.todos("SELECT s.variacao_id, l.id, l.nome, s.disponivel FROM estoque_saldo s JOIN produto_variacao va ON va.id = s.variacao_id JOIN loja l ON l.id = s.loja_id"
+                      " WHERE va.produto_id = ANY(:p) AND s.disponivel > 0 AND l.id = ANY(:l) ORDER BY l.nome", p=list(produto_ids), l=[x["id"] for x in outras_lojas()]):
+        achadas.setdefault(x.pop("variacao_id"), []).append(x)
+    return achadas
+
+
 def categorias_em_uso():
     """Categorias que têm produto à venda, para os filtros não mostrarem botão vazio."""
     return db.todos("SELECT id, nome FROM categoria c WHERE pai_id IS NULL AND EXISTS (SELECT 1 FROM produto p JOIN categoria s"

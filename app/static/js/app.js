@@ -57,15 +57,20 @@ async function api(url, corpo) {
 /* "2 disponíveis", "Em pedido" ou "Sem estoque": separado para cliente não é a mesma coisa que acabou. */
 const quanto = (x) => x.disponivel > 0 ? `${x.disponivel} disponíve${x.disponivel > 1 ? "is" : "l"}` : x.separado > 0 ? "Em pedido" : "Sem estoque";
 
-/* Janela de escolher cor e tamanho. */
-function janelaGrade(p, escolher, semLimite) {
+/* "Loja Praia" vira "Praia" onde o espaço é curto. */
+const curto = (nome) => nome.replace(/^loja\s+/i, "");
+/* Janela de escolher cor e tamanho. daOutra: recebe a peça que só há em outra loja (na venda). */
+function janelaGrade(p, escolher, semLimite, daOutra) {
+  const fora = (v) => !!daOutra && v.disponivel < 1 && v.outras.length > 0;
+  const onde = (v) => !fora(v) ? quanto(v) : v.outras.length === 1 ? `${curto(v.outras[0].nome)}: ${v.outras[0].disponivel}` : `${v.outras.reduce((s, o) => s + o.disponivel, 0)} em outras`;
   const d = el("dialog", { "aria-label": p.nome }), grupos = new Map();
   for (const v of p.variacoes) { const k = v.cor || ""; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(v); }
   d.append(el("div", { classe: "cab" }, el("h2", {}, p.nome), el("button", { classe: "btn redondo limpo", "aria-label": "Fechar", clique: () => d.close() }, icone("fechar"))),
     el("div", { classe: "grade" }, [...grupos].map(([cor, vs]) => el("div", {},
       cor && el("div", { classe: "cor-nome" }, bolinha(vs[0].hex), cor),
-      el("div", { classe: "tams" }, vs.map((v) => el("button", { classe: "tam", type: "button", disabled: !semLimite && v.disponivel < 1, clique: () => { d.close(); escolher(v); } },
-        v.tamanho || "Única", el("small", {}, quanto(v)))))))));
+      el("div", { classe: "tams" }, vs.map((v) => el("button", { classe: `tam${fora(v) ? " outra" : ""}`, type: "button", disabled: !semLimite && v.disponivel < 1 && !fora(v), clique: () => { d.close(); (fora(v) ? daOutra : escolher)(v); } },
+        v.tamanho || "Única", el("small", {}, onde(v)))))))),
+    ...(p.variacoes.some(fora) ? [el("p", { classe: "p suave nota-grade" }, "Em amarelo: a peça está em outra loja, e o valor dela vai para lá.")] : []));
   d.addEventListener("close", () => d.remove()); document.body.append(d); d.showModal();
 }
 
@@ -74,6 +79,8 @@ document.addEventListener("click", (ev) => {
   if (abre) return $(abre.dataset.abre).showModal();
   if (ev.target.closest("[data-fecha]")) return ev.target.closest("dialog").close();
   if (ev.target.closest("[data-imprimir]")) return window.print();
+  const copia = ev.target.closest("[data-copia]");
+  if (copia) return copiar(copia);
   const linha = ev.target.closest("tr.toca");
   if (linha && !ev.target.closest("a,button,input,select,summary,form")) $("a.linha", linha)?.click();
 });
@@ -81,6 +88,20 @@ document.addEventListener("click", (ev) => {
 if (location.hash === "#promocao" && $("#editar")) {
   $("#editar").showModal(); const mais = $("#editar details"); mais.open = true; $("[name=preco_promocional]", mais).focus();
 }
+/* Copia a chave Pix. Sem HTTPS o navegador não deixa: o campo fica selecionado para copiar à mão. */
+async function copiar(b) {
+  const campo = $("input", b.parentElement), nome = b.textContent;
+  campo.focus(); campo.select();
+  try { await navigator.clipboard.writeText(b.dataset.copia); b.textContent = "Copiada"; } catch { b.textContent = document.execCommand("copy") ? "Copiada" : "Segure para copiar"; }
+  setTimeout(() => { b.textContent = nome; }, 2500);
+}
+/* Mudou o mês da mensalidade: as datas limite acompanham, no mesmo dia. */
+$$("[data-mes]").forEach((s) => s.addEventListener("change", () => {
+  const [a, m] = s.value.split("-").map(Number), ultimo = new Date(a, m, 0).getDate();
+  $$("input[type=date]", s.form).forEach((d) => {
+    d.value = `${s.value.slice(0, 8)}${String(Math.min(+d.dataset.dia, ultimo)).padStart(2, "0")}`;
+  });
+}));
 /* Um envio só: segura o segundo toque. */
 document.addEventListener("submit", (ev) => {
   if (ev.target.dataset.enviado) { ev.preventDefault(); return; }

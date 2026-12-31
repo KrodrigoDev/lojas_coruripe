@@ -73,6 +73,21 @@ details > summary { cursor: pointer; font-weight: 600; min-height: var(--toque);
 .peca .txt { padding: 11px 13px 13px; display: grid; gap: 2px; } .peca .nome { font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .peca.fora { opacity: .62; }
 .menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 12px 0 28px; } .menu a, .menu button { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 0 18px; border: 1px solid var(--linha); border-radius: var(--raio-g); text-decoration: none; color: inherit; font-weight: 600; background: var(--fundo); width: 100%; cursor: pointer; } .menu .icone { color: var(--azul); width: 22px; height: 22px; } .menu form { display: contents; }
 
+/* venda com peça de outra loja: azul é a loja da venda, âmbar é a outra */
+.tam.outra { background: var(--ambar-fundo); border-color: #b98a1f; color: var(--ambar); } .tam.outra small { color: inherit; font-weight: 600; } .nota-grade { margin-top: 16px; }
+.divisao { display: grid; gap: 10px; margin-top: 10px; } .divisao > div { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 16px; border-radius: var(--raio); background: var(--azul-fundo); color: var(--azul-escuro); text-align: left; } .divisao > div.outra { background: var(--ambar-fundo); color: var(--ambar); } .divisao .p { grid-column: 1 / 3; }
+.da-outra { background: var(--ambar-fundo); border-radius: var(--raio-g); padding: 18px 20px; margin: 14px 0; } .da-outra b { color: var(--ambar); font-size: 18px; } .da-outra p { margin: 4px 0 14px; }
+.marcar { display: grid; gap: 10px; } .marcar label { display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 10px 16px; border: 1px solid var(--controle); border-radius: var(--raio); cursor: pointer; } .marcar label:has(input:checked) { background: var(--azul-fundo); border-color: var(--azul); } .marcar input { width: 22px; height: 22px; accent-color: var(--azul); flex: none; } .marcar label > span { display: grid; } .marcar label > span.num { margin-left: auto; }
+.com-botao .chip { border-radius: var(--raio); min-height: var(--toque); min-width: 60px; justify-content: center; } .antes-pagar { margin-bottom: 16px; } .antes-pagar .p { margin-top: 8px; } .pronto .divisao { margin: 0 0 16px; } .item .abre .selo { margin: 4px 0 0; } .item .abre .p + .selo { margin-left: 8px; }
+.acerto-saldo { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; justify-content: space-between; background: var(--ambar-fundo); color: var(--ambar); border-radius: var(--raio); padding: 18px 20px; margin-bottom: 18px; } .acerto-saldo strong { display: block; font-size: 30px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+
+/* mensalidade */
+.cobrar { display: grid; grid-template-columns: minmax(120px, 1fr) 130px 170px; gap: 12px; align-items: end; padding: 12px 0; border-top: 1px solid var(--linha); }
+.cobranca .topo > .btn, .cobranca .topo > form { margin-left: auto; } .cobranca td form { display: inline; }
+.com-botao.pix { flex-wrap: wrap; } .com-botao.pix .entrada { flex: 1 1 240px; } .com-botao.pix .btn { flex: 0 1 auto; }
+.porta .caixa.larga { width: min(560px, 100%); }
+@media (max-width: 520px) { .cobrar { grid-template-columns: 1fr 1fr; } .cobrar .marca { grid-column: 1 / 3; } }
+
 /* janelas */
 dialog { border: 0; border-radius: 20px; padding: 26px; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; color: inherit; } dialog::backdrop { background: rgb(15 23 38 / .5); }
 dialog .cab { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; } dialog .cab h2 { margin-right: auto; font-size: 21px; }

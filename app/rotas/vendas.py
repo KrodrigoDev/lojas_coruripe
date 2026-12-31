@@ -31,7 +31,7 @@ def nova():
         if not origem or origem["loja_id"] != g.loja["id"] or origem["tipo"] == "venda" or origem["situacao"] != "aberta":
             raise ErroNegocio("Este pedido ou orçamento já foi encerrado.")
     dados = {
-        "tipo": tipo, "usuario": g.usuario["id"], "loja": g.loja["id"], "limite": str(g.usuario["desconto_max_pct"]),
+        "tipo": tipo, "usuario": g.usuario["id"], "loja": g.loja["id"], "loja_nome": g.loja["nome"], "limite": str(g.usuario["desconto_max_pct"]),
         "admin": g.usuario["perfil"] == "admin", "vendedores": vendas.vendedores(),
         "caixas": [{"id": c["id"], "nome": c["caixa"]} for c in caixa.abertos(g.loja["id"])],
         "formas": [{"id": f["id"], "nome": f["nome"], "tipo": f["tipo"], "max": f["max_parcelas"]}
@@ -43,17 +43,19 @@ def nova():
 
 
 def _para_tela(v):
-    livre = {x["id"]: x for x in catalogo.variacoes(
-        [r["produto_id"] for r in db.todos("SELECT DISTINCT produto_id FROM produto_variacao WHERE id = ANY(:i)",
-                                           i=[i["variacao_id"] for i in v["itens"]])], v["loja_id"])}
+    produtos = [r["produto_id"] for r in db.todos("SELECT DISTINCT produto_id FROM produto_variacao WHERE id = ANY(:i)", i=[i["variacao_id"] for i in v["itens"]])]
+    livre, fora = {x["id"]: x for x in catalogo.variacoes(produtos, v["loja_id"])}, catalogo.em_outras(produtos)
     vale_preco = v["tipo"] == "pedido" or not v["validade"] or v["validade"] >= catalogo.hoje()
     itens = []
     for i in v["itens"]:
         x = livre.get(i["variacao_id"])
         if x:
+            outras = fora.get(x["id"], [])
+            tem = x["disponivel"] if i["loja_id"] == v["loja_id"] else next((o["disponivel"] for o in outras if o["id"] == i["loja_id"]), 0)
             itens.append({"variacao_id": i["variacao_id"], "rotulo": i["descricao"], "sku": i["sku"], "quantidade": i["quantidade"],
                           "preco": str(i["preco_unitario"] if vale_preco else x["preco"]), "desconto": str(i["desconto"]),
-                          "observacao": i["observacao"] or "", "disponivel": x["disponivel"] + (i["quantidade"] if v["tipo"] == "pedido" else 0)})
+                          "observacao": i["observacao"] or "", "loja": i["loja_id"], "loja_nome": i["loja_nome"], "outras": outras,
+                          "disponivel": tem + (i["quantidade"] if v["tipo"] == "pedido" else 0)})
     return {"id": v["id"], "tipo": v["tipo"], "numero": v["numero"], "itens": itens, "desconto": str(v["desconto"]),
             "cliente": v["cliente_id"] and _cliente(v["cliente_id"]), "vendedor_id": v["vendedor_id"], "observacao": v["observacao"] or "",
             "entrega": v["entrega"] and {"endereco": v["entrega"]["endereco"], "entregador": v["entrega"]["entregador"] or "", "taxa": str(v["taxa_entrega"])}}
@@ -63,11 +65,11 @@ def _para_tela(v):
 def api_produtos():
     q = request.args.get("q", "")
     lista = catalogo.buscar(q, ler_id(request.args.get("categoria"), obrigatorio=False), limite=30)
-    grade = {}
+    grade, fora = {}, catalogo.em_outras([p["id"] for p in lista])
     for v in catalogo.variacoes([p["id"] for p in lista], g.loja["id"]):
         grade.setdefault(v["produto_id"], []).append(
             {"id": v["id"], "sku": v["sku"], "cor": v["cor"], "hex": v["hex"], "tamanho": v["tamanho"], "rotulo": v["rotulo"],
-             "preco": str(v["preco"]), "disponivel": v["disponivel"], "separado": v["reservado"]})
+             "preco": str(v["preco"]), "disponivel": v["disponivel"], "separado": v["reservado"], "outras": fora.get(v["id"], [])})
     return jsonify(exato=catalogo.por_codigo(q) if q else None, produtos=[
         {"id": p["id"], "nome": p["nome"], "marca": p["marca"], "codigo": p["codigo"], "disponivel": int(p["disponivel"]), "separado": int(p["quantidade"] - p["disponivel"]),
          "foto": p["foto"] and url_for("produtos.foto", foto_id=p["foto"], mini=1), "variacoes": grade.get(p["id"], [])}

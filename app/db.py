@@ -17,6 +17,8 @@ MENSAGENS = {
     "produto_codigo_key": "Já existe um produto com esse código.",
     "cliente_cpf_cnpj_key": "Já existe um cliente com esse CPF/CNPJ.",
     "fornecedor_cnpj_cpf_key": "Já existe um fornecedor com esse CNPJ/CPF.",
+    "caixa_nome": "Esta loja já tem um caixa com esse nome.",
+    "uma_mensalidade_por_mes": "Esta loja já tem mensalidade nesse mês.",
     "usuario_email_key": "Já existe um usuário com esse e-mail.",
     "loja_nome_key": "Já existe uma loja com esse nome.",
     "loja_cnpj_key": "Já existe uma loja com esse CNPJ.",

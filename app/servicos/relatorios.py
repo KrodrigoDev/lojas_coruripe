@@ -8,19 +8,28 @@ from .. import db
 from .catalogo import JUNTA, PRECO, ROTULO
 
 FEITA = "v.tipo = 'venda' AND v.situacao = 'concluida' AND v.loja_id = ANY(:lojas)"
+# O valor da peça é da loja dona dela, mesmo que outra tenha vendido.
+PECA = "v.tipo = 'venda' AND v.situacao = 'concluida' AND i.loja_id = ANY(:lojas)"
 DIA = "(v.concluida_em AT TIME ZONE :fuso)::date"
 VENDAS = f"FROM venda v WHERE {FEITA} AND {DIA} BETWEEN :de AND :ate"
 # Parte de cada item no total pago, já com o desconto final.
 LIQUIDO = "i.total * CASE WHEN v.subtotal > 0 THEN (v.subtotal - v.desconto) / v.subtotal ELSE 0 END"
 DEVOLVIDO = "coalesce((SELECT sum(d.quantidade) FROM devolucao_item d WHERE d.venda_item_id = i.id),0)"
 DEVOLUCOES = ("FROM devolucao_item di JOIN devolucao d ON d.id = di.devolucao_id JOIN venda_item i ON i.id = di.venda_item_id"
-              " WHERE d.loja_id = ANY(:lojas) AND (d.criado_em AT TIME ZONE :fuso)::date BETWEEN :de AND :ate")
+              " WHERE i.loja_id = ANY(:lojas) AND (d.criado_em AT TIME ZONE :fuso)::date BETWEEN :de AND :ate")
+# As peças da loja e, para quem vendeu, a taxa de entrega.
+VALORES = (f"FROM (SELECT v.id, {DIA} dia, {LIQUIDO} valor FROM venda v JOIN venda_item i ON i.venda_id = v.id WHERE {PECA} AND {DIA} BETWEEN :de AND :ate"
+           f" UNION ALL SELECT v.id, {DIA}, v.taxa_entrega FROM venda v WHERE {FEITA} AND v.taxa_entrega > 0 AND {DIA} BETWEEN :de AND :ate) x")
 
 
 def resumo(**p):
-    r = db.um(f"SELECT count(*) vendas, coalesce(sum(v.total),0) faturamento {VENDAS}", **p)
+    r = db.um(f"SELECT count(DISTINCT id) vendas, round(coalesce(sum(valor),0),2) faturamento {VALORES}", **p)
     r["lucro_vendas"] = db.valor(f"SELECT coalesce(sum({LIQUIDO} - i.quantidade * i.custo_unitario),0) FROM venda v"
-                                 f" JOIN venda_item i ON i.venda_id = v.id WHERE {FEITA} AND {DIA} BETWEEN :de AND :ate", **p)
+                                 f" JOIN venda_item i ON i.venda_id = v.id WHERE {PECA} AND {DIA} BETWEEN :de AND :ate", **p)
+    r.update(db.um(f"SELECT round(coalesce(sum({LIQUIDO}) FILTER (WHERE NOT v.loja_id = ANY(:lojas)),0),2) vendido_fora,"
+                   f" round(coalesce(sum({LIQUIDO}) FILTER (WHERE NOT i.loja_id = ANY(:lojas)),0),2) de_outras"
+                   " FROM venda v JOIN venda_item i ON i.venda_id = v.id WHERE v.tipo = 'venda' AND v.situacao = 'concluida'"
+                   f" AND (v.loja_id = ANY(:lojas) OR i.loja_id = ANY(:lojas)) AND {DIA} BETWEEN :de AND :ate", **p))
     d = db.um("SELECT coalesce(sum(di.valor),0) valor, coalesce(sum(di.valor - CASE WHEN di.volta_estoque THEN"
               f" di.quantidade * i.custo_unitario ELSE 0 END),0) lucro {DEVOLUCOES}", **p)
     r["devolucoes"] = d["valor"]
@@ -31,7 +40,7 @@ def resumo(**p):
 
 
 def por_dia(**p):
-    return db.todos(f"SELECT {DIA} dia, count(*) vendas, sum(v.total) total {VENDAS} GROUP BY 1 ORDER BY 1", **p)
+    return db.todos(f"SELECT dia, count(DISTINCT id) vendas, round(sum(valor),2) total {VALORES} GROUP BY 1 ORDER BY 1", **p)
 
 
 def meios(**p):
@@ -50,7 +59,7 @@ def produtos(**p):
     return db.todos(f"""SELECT p.codigo, p.nome, sum(q.q) pecas, round(sum(q.valor),2) total, round(sum(q.valor - q.q * q.custo),2) lucro
         FROM (SELECT i.variacao_id, i.quantidade - {DEVOLVIDO} q, i.custo_unitario custo,
                      {LIQUIDO} * (i.quantidade - {DEVOLVIDO}) / i.quantidade valor
-              FROM venda v JOIN venda_item i ON i.venda_id = v.id WHERE {FEITA} AND {DIA} BETWEEN :de AND :ate) q
+              FROM venda v JOIN venda_item i ON i.venda_id = v.id WHERE {PECA} AND {DIA} BETWEEN :de AND :ate) q
         JOIN produto_variacao va ON va.id = q.variacao_id JOIN produto p ON p.id = va.produto_id
         GROUP BY p.id HAVING sum(q.q) > 0 ORDER BY total DESC, p.nome LIMIT 500""", **p)
 
@@ -75,17 +84,21 @@ def receitas_despesas(**p):
           SELECT f.nome, p.valor FROM venda v JOIN venda_pagamento p ON p.venda_id = v.id JOIN forma_pagamento f ON f.id = p.forma_id
            WHERE {FEITA} AND {DIA} BETWEEN :de AND :ate AND f.tipo NOT IN ('crediario','credito_loja')
           UNION ALL SELECT 'Parcelas do crediário', r.valor + r.juros FROM recebimento r JOIN caixa_sessao s ON s.id = r.caixa_sessao_id
-           JOIN caixa c ON c.id = s.caixa_id WHERE c.loja_id = ANY(:lojas) AND (r.criado_em AT TIME ZONE :fuso)::date BETWEEN :de AND :ate) x
+           JOIN caixa c ON c.id = s.caixa_id WHERE c.loja_id = ANY(:lojas) AND (r.criado_em AT TIME ZONE :fuso)::date BETWEEN :de AND :ate
+          UNION ALL SELECT 'Acerto recebido de outra loja', valor FROM acerto_pagamento WHERE valor > 0 AND para_loja_id = ANY(:lojas)
+           AND NOT de_loja_id = ANY(:lojas) AND (criado_em AT TIME ZONE :fuso)::date BETWEEN :de AND :ate) x
         GROUP BY nome ORDER BY total DESC""", **p)
     saidas = db.todos("""SELECT nome, sum(valor) total FROM (
           SELECT coalesce(dc.nome,'Sem categoria') nome, cp.valor_pago valor FROM conta_pagar cp
            LEFT JOIN despesa_categoria dc ON dc.id = cp.despesa_categoria_id
            WHERE cp.loja_id = ANY(:lojas) AND cp.pago_em BETWEEN :de AND :ate
           UNION ALL SELECT 'Despesas pagas no caixa', m.valor FROM caixa_movimento m JOIN caixa_sessao s ON s.id = m.sessao_id
-           JOIN caixa c ON c.id = s.caixa_id WHERE m.tipo = 'despesa' AND m.motivo NOT LIKE 'Conta: %' AND c.loja_id = ANY(:lojas)
+           JOIN caixa c ON c.id = s.caixa_id WHERE m.tipo = 'despesa' AND s.apagado_em IS NULL AND m.motivo NOT LIKE 'Conta: %' AND c.loja_id = ANY(:lojas)
            AND (m.criado_em AT TIME ZONE :fuso)::date BETWEEN :de AND :ate
           UNION ALL SELECT 'Reembolsos a clientes', di.valor FROM devolucao_item di JOIN devolucao d ON d.id = di.devolucao_id
-           WHERE d.destino = 'reembolso' AND d.loja_id = ANY(:lojas) AND (d.criado_em AT TIME ZONE :fuso)::date BETWEEN :de AND :ate) x
+           WHERE d.destino = 'reembolso' AND d.loja_id = ANY(:lojas) AND (d.criado_em AT TIME ZONE :fuso)::date BETWEEN :de AND :ate
+          UNION ALL SELECT 'Acerto pago a outra loja', valor FROM acerto_pagamento WHERE valor > 0 AND de_loja_id = ANY(:lojas)
+           AND NOT para_loja_id = ANY(:lojas) AND (criado_em AT TIME ZONE :fuso)::date BETWEEN :de AND :ate) x
         GROUP BY nome ORDER BY total DESC""", **p)
     return entradas, saidas
 

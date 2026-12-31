@@ -43,9 +43,9 @@ def _peca(vid):
 def extrato(variacao_id):
     return render_template(
         "estoque/extrato.html", v=_peca(variacao_id), pedidos=estoque.pedidos_abertos(g.loja["id"], [variacao_id]),
-        movimentos=db.todos("SELECT m.*, u.nome usuario, ve.id venda_id, ve.numero venda_numero FROM estoque_movimento m JOIN usuario u ON u.id = m.usuario_id"
-                            " LEFT JOIN venda_item i ON i.id = m.venda_item_id LEFT JOIN venda ve ON ve.id = i.venda_id"
-                            " WHERE m.variacao_id = :v AND m.loja_id = :l ORDER BY m.id DESC LIMIT 200", v=variacao_id, l=g.loja["id"]),
+        movimentos=db.todos("SELECT m.*, u.nome usuario, ve.id venda_id, ve.numero venda_numero, vl.nome venda_loja, ve.loja_id = ANY(:minhas) venda_minha FROM estoque_movimento m JOIN usuario u ON u.id = m.usuario_id"
+                            " LEFT JOIN venda_item i ON i.id = m.venda_item_id LEFT JOIN venda ve ON ve.id = i.venda_id LEFT JOIN loja vl ON vl.id = ve.loja_id"
+                            " WHERE m.variacao_id = :v AND m.loja_id = :l ORDER BY m.id DESC LIMIT 200", v=variacao_id, l=g.loja["id"], minhas=[x["id"] for x in g.lojas]),
         outras=db.todos("SELECT l.nome, s.disponivel FROM estoque_saldo s JOIN loja l ON l.id = s.loja_id WHERE s.variacao_id = :v AND l.id <> :l AND l.ativa ORDER BY l.nome",
                         v=variacao_id, l=g.loja["id"]))
 

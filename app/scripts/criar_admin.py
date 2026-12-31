@@ -29,7 +29,8 @@ def main():
             if not por_variavel and senha != getpass.getpass("Repita a senha: "):
                 raise ErroNegocio("As senhas não são iguais.")
             with db.tx():
-                db.executar("INSERT INTO usuario (nome, email, perfil, desconto_max_pct, senha_hash, trocar_senha) VALUES (:n,:e,'admin',100,:h,:t)",
+                db.executar("INSERT INTO usuario (nome, email, perfil, desconto_max_pct, senha_hash, trocar_senha, principal)"
+                            " VALUES (:n,:e,'admin',100,:h,:t, NOT EXISTS (SELECT 1 FROM usuario WHERE principal))",
                             n=nome, e=email, h=seguranca.validar_senha(senha, email), t=por_variavel)
                 if not db.valor("SELECT 1 FROM loja LIMIT 1"):
                     lid = db.valor("INSERT INTO loja (nome) VALUES (:n) RETURNING id", n=loja)

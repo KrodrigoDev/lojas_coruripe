@@ -1,6 +1,7 @@
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .. import db, seguranca
+from ..servicos import caixa
 from ..util import (ErroNegocio, ler_decimal, ler_email, ler_id, ler_inteiro, ler_periodo, ler_texto, planilha, so_digitos)
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -55,6 +56,8 @@ def salvar_usuario(uid):
         u = db.um("SELECT * FROM usuario WHERE id = :u FOR UPDATE", u=uid)
         if not u:
             abort(404)
+        if u["principal"] and uid != g.usuario["id"]:
+            raise ErroNegocio("Só o administrador principal muda o próprio cadastro.")
         if uid == g.usuario["id"] and (not ativo or d["p"] != "admin"):
             raise ErroNegocio("Você não pode tirar o seu próprio acesso.")
         if u["perfil"] == "admin" and (not ativo or d["p"] != "admin") and db.valor(
@@ -72,9 +75,11 @@ def salvar_usuario(uid):
 @bp.post("/usuarios/<int:uid>/link")
 def link_senha(uid):
     with db.tx():
-        u = db.um("SELECT nome FROM usuario WHERE id = :u AND ativo", u=uid)
+        u = db.um("SELECT nome, principal FROM usuario WHERE id = :u AND ativo", u=uid)
         if not u:
             raise ErroNegocio("Ative o usuário antes.")
+        if u["principal"] and uid != g.usuario["id"]:       # o link daria a conta dele a outra pessoa
+            raise ErroNegocio("Só o administrador principal gera link para si mesmo.")
         link = seguranca.criar_link(uid, "redefinicao")
     seguranca.auditar("LINK_DE_SENHA", "usuario", uid)
     return _mostrar(link, u["nome"])
@@ -83,7 +88,10 @@ def link_senha(uid):
 @bp.get("/lojas")
 def lojas():
     return render_template("admin/lojas.html", lojas=db.todos(
-        "SELECT l.*, array(SELECT c.nome FROM caixa c WHERE c.loja_id = l.id ORDER BY c.nome) caixas FROM loja l ORDER BY l.ativa DESC, l.nome"))
+        "SELECT * FROM loja ORDER BY ativa DESC, nome"), caixas=db.todos(
+        "SELECT c.*, (SELECT count(*) FROM caixa_sessao s WHERE s.caixa_id = c.id AND s.apagado_em IS NULL) aberturas,"
+        " (SELECT count(*) FROM venda v JOIN caixa_sessao s ON s.id = v.caixa_sessao_id WHERE s.caixa_id = c.id AND v.situacao = 'concluida') vendas"
+        " FROM caixa c WHERE c.apagado_em IS NULL ORDER BY c.nome"))
 
 
 @bp.post("/lojas")
@@ -113,6 +121,17 @@ def novo_caixa(lid):
     with db.tx():
         db.executar("INSERT INTO caixa (loja_id, nome) SELECT id, :n FROM loja WHERE id = :l", l=lid, n=ler_texto(request.form.get("nome"), "o nome do caixa", maximo=40))
     flash("Caixa criado.", "ok")
+    return redirect(url_for("admin.lojas"))
+
+
+@bp.post("/caixas/<int:cid>/apagar")
+def apagar_caixa(cid):
+    if request.form.get("certeza") != "1":
+        raise ErroNegocio("Marque que você entendeu antes de apagar.")
+    motivo = ler_texto(request.form.get("motivo"), "o motivo")
+    c, aberturas, n = caixa.apagar(cid, motivo)
+    seguranca.auditar("CAIXA_APAGADO", "caixa", cid, {"nome": c["nome"], "motivo": motivo, "aberturas": aberturas, "vendas_canceladas": n})
+    flash(f"{c['nome']} apagado." + (f" {n} venda{'s' if n > 1 else ''} cancelada{'s' if n > 1 else ''}, e as peças voltaram ao estoque." if n else ""), "ok")
     return redirect(url_for("admin.lojas"))
 
 

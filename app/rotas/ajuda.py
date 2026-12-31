@@ -32,7 +32,7 @@ def _primeiros_passos():
          db.valor("SELECT bool_or(taxa_pct > 0) FROM forma_pagamento")),
         ("Cadastre os produtos", "Com cores, tamanhos e quantidades.", "produtos.novo", db.valor("SELECT EXISTS (SELECT 1 FROM produto)")),
         ("Abra o caixa", "Com o troco que está na gaveta.", "caixa.inicio",
-         db.valor("SELECT EXISTS (SELECT 1 FROM caixa_sessao s JOIN caixa c ON c.id = s.caixa_id WHERE c.loja_id = :l)", l=loja)),
+         db.valor("SELECT EXISTS (SELECT 1 FROM caixa_sessao s JOIN caixa c ON c.id = s.caixa_id WHERE c.loja_id = :l AND s.apagado_em IS NULL)", l=loja)),
         ("Faça a primeira venda", "Pode ser de teste: depois é só cancelar.", "vendas.nova",
          db.valor("SELECT EXISTS (SELECT 1 FROM venda WHERE loja_id = :l AND tipo = 'venda' AND situacao <> 'aberta')", l=loja)),
     ]

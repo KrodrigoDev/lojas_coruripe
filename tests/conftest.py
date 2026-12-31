@@ -45,6 +45,7 @@ class Mundo:
         for n, p, d in (("ana", "admin", 100), ("gil", "gerente", 30), ("vera", "vendedor", 10)):
             self.sql("INSERT INTO usuario (nome, email, perfil, desconto_max_pct, senha_hash, trocar_senha) VALUES (:n,:e,:p,:d,:h,false)",
                      n=n.title(), e=f"{n}@loja.com", p=p, d=d, h=HASH)
+        self.sql("UPDATE usuario SET principal = true WHERE id = 1")      # como o criar_admin faz
         self.sql("INSERT INTO usuario_loja VALUES (2,1),(2,2),(3,1)")
         self.ana, self.gil, self.vera = (self.entrar(x) for x in ("ana", "gil", "vera"))
         for c in (self.ana, self.gil):

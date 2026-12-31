@@ -26,6 +26,7 @@ from .util import ErroNegocio
 log = logging.getLogger("erp")
 NIVEL = {"vendedor": 1, "gerente": 2, "admin": 3}
 LIVRE, LOGADO, VENDEDOR, GERENTE, ADMIN = "livre", "logado", "vendedor", "gerente", "admin"
+PRINCIPAL = "principal"        # o único administrador que gera mensalidade e bloqueia loja
 
 # Mapa único de permissão: endpoint -> perfil mínimo.
 PERMISSAO = {
@@ -46,15 +47,19 @@ PERMISSAO = {
     "clientes.lista": VENDEDOR, "clientes.novo": VENDEDOR, "clientes.ver": VENDEDOR,
     "clientes.salvar": VENDEDOR, "clientes.receber": VENDEDOR, "clientes.crediario": VENDEDOR,
     "caixa.inicio": VENDEDOR, "caixa.abrir": VENDEDOR, "caixa.movimentar": VENDEDOR,
-    "caixa.fechar": VENDEDOR, "caixa.ver": GERENTE,
+    "caixa.fechar": VENDEDOR, "caixa.ver": GERENTE, "caixa.apagar": ADMIN,
     "compras.lista": GERENTE, "compras.nova": GERENTE, "compras.ver": GERENTE,
     "compras.receber": GERENTE, "compras.cancelar": GERENTE,
     "financeiro.contas": GERENTE, "financeiro.nova_conta": GERENTE, "financeiro.pagar": GERENTE,
     "ajuda.inicio": VENDEDOR, "ajuda.ver": VENDEDOR,
     "relatorios.ver": GERENTE,
     "admin.usuarios": ADMIN, "admin.novo_usuario": ADMIN, "admin.salvar_usuario": ADMIN,
-    "admin.link_senha": ADMIN, "admin.lojas": ADMIN, "admin.salvar_loja": ADMIN, "admin.novo_caixa": ADMIN,
+    "admin.link_senha": ADMIN, "admin.lojas": ADMIN, "admin.salvar_loja": ADMIN, "admin.novo_caixa": ADMIN, "admin.apagar_caixa": ADMIN,
     "admin.formas": ADMIN, "admin.salvar_forma": ADMIN, "admin.auditoria": ADMIN,
+    "acerto.inicio": GERENTE, "acerto.pagar": GERENTE,
+    "mensalidades.da_loja": GERENTE,
+    "mensalidades.inicio": PRINCIPAL, "mensalidades.gerar": PRINCIPAL, "mensalidades.pix": PRINCIPAL, "mensalidades.pago": PRINCIPAL,
+    "mensalidades.cancelar": PRINCIPAL, "mensalidades.desfazer": PRINCIPAL, "mensalidades.bloquear": PRINCIPAL, "mensalidades.liberar": PRINCIPAL,
 }
 SENHAS_COMUNS = {"admin12345", "senha12345", "1234567890", "coruripe123", "lojas12345", "abcd123456", "qwerty1234"}
 HASH_FALSO = generate_password_hash(secrets.token_hex(16))
@@ -69,6 +74,8 @@ def ip():
 
 def pode(perfil):
     u = g.get("usuario")
+    if perfil == PRINCIPAL:
+        return bool(u) and u["principal"]
     return bool(u) and NIVEL[u["perfil"]] >= NIVEL[perfil]
 
 
@@ -205,7 +212,7 @@ def _carregar_sessao():
     uid = session.get("uid")
     if not uid:
         return
-    u = db.um("SELECT id, nome, email, perfil, desconto_max_pct, sessao_versao, trocar_senha, ativo"
+    u = db.um("SELECT id, nome, email, perfil, principal, desconto_max_pct, sessao_versao, trocar_senha, ativo"
               " FROM usuario WHERE id = :id", id=uid)
     vencida = time.time() - session.get("em", 0) > current_app.config["SESSAO_HORAS"] * 3600
     if not u or not u["ativo"] or u["sessao_versao"] != session.get("versao") or vencida:
@@ -246,6 +253,12 @@ def antes():
         return redirect(url_for("acesso.trocar_senha"))
     if not g.loja and minimo != LOGADO and not request.endpoint.startswith("admin."):
         return redirect(url_for("acesso.escolher_loja"))
+    if minimo != LOGADO and not pode(PRINCIPAL):
+        if not g.loja and any(x["bloqueada_em"] for x in g.lojas):     # sem loja escolhida não se foge do bloqueio
+            return redirect(url_for("acesso.escolher_loja"))
+        if g.loja and g.loja["bloqueada_em"]:
+            from .rotas.mensalidades import tela_bloqueada
+            return tela_bloqueada()
     return None
 
 

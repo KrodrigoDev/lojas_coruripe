@@ -16,6 +16,9 @@ Segue o padrão usado nos outros sistemas, adaptado para a loja. Quem protege é
 - **Planilhas** com proteção contra fórmula.
 - **Auditoria** só de inserção: logins, recusas, descontos, cancelamentos, ajustes, caixa, preços, usuários e exportações.
 - **Cartão**: o sistema guarda só a forma, o valor e as parcelas.
+- **Administrador principal**: um só, o primeiro criado. Só ele gera mensalidade, muda a chave Pix e bloqueia loja, e outro administrador não altera nem gera senha para ele. Para trocar: `python -m app.scripts.admin_principal pessoa@email.com`.
+- **Loja bloqueada**: a recusa é no servidor, em toda tela e na API, inclusive para sessões já abertas.
+- **Caixa apagado**: some das telas, mas a linha, o motivo e quem apagou ficam no banco e na auditoria.
 
 ## O que depende de quem publica
 

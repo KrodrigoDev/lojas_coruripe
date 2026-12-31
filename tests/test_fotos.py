@@ -61,7 +61,7 @@ def test_migracao_traz_fotos_da_pasta(app, tmp_path):
         c.execute(text("UPDATE alembic_version SET version_num = '0003'"))
         c.execute(text("INSERT INTO produto (codigo, nome, preco_venda) VALUES ('1','A',1),('2','B',1)"))
         c.execute(text("INSERT INTO produto_foto (produto_id, arquivo) VALUES (1,'velha.jpg'),(2,'sumiu.jpg')"))
-    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True, capture_output=True, env={**os.environ, "PASTA_FOTOS": str(tmp_path)})
+    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "0004"], check=True, capture_output=True, env={**os.environ, "PASTA_FOTOS": str(tmp_path)})
     with app.extensions["engine"].begin() as c:
         assert c.execute(text("SELECT foto_id FROM produto_foto_conteudo")).all() == [(1,)]
         assert c.execute(text("SELECT arquivo FROM produto_foto ORDER BY id")).all() == [(None,), ("sumiu.jpg",)]

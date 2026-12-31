@@ -7,13 +7,31 @@
   const nova = () => ({ chave: novoId(), itens: [], desconto: 0, cliente: null, vendedor_id: D.usuario, entrega: null, validade: "", observacao: "", pagamentos: [], origem_id: null });
   let v = nova(), categoria = "", vendo = true, ultimos = [];
 
-  const paraItem = (i) => ({ id: i.variacao_id, rotulo: i.rotulo, sku: i.sku, q: i.quantidade, preco: cent(i.preco), desc: cent(i.desconto), obs: i.observacao, disp: i.disponivel });
+  const paraItem = (i) => ({ id: i.variacao_id, loja: i.loja, loja_nome: i.loja_nome, outras: i.outras, rotulo: i.rotulo, sku: i.sku, q: i.quantidade, preco: cent(i.preco), desc: cent(i.desconto), obs: i.observacao, disp: i.disponivel });
   if (O) Object.assign(v, { origem_id: O.id, itens: O.itens.map(paraItem), desconto: cent(O.desconto), cliente: O.cliente, vendedor_id: O.vendedor_id, observacao: O.observacao, entrega: O.entrega && { ...O.entrega, taxa: cent(O.entrega.taxa) } });
-  else { try { const s = JSON.parse(localStorage.getItem(guarda)); if (s && s.itens && s.chave) v = { ...nova(), ...s, pagamentos: [] }; } catch { /* sem rascunho */ } }
+  else { try { const s = JSON.parse(localStorage.getItem(guarda)); if (s && s.itens && s.chave) v = { ...nova(), ...s, itens: s.itens.map((i) => ({ loja: D.loja, loja_nome: D.loja_nome, outras: [], ...i })), pagamentos: [] }; } catch { /* sem rascunho */ } }
   const salvar = () => { if (O) return; try { localStorage.setItem(guarda, JSON.stringify(v)); } catch { /* segue sem rascunho */ } };
 
+  /* Reparte um valor na proporção de cada peça, em centavos, sem passar do que ela vale. */
+  function repartir(valor, bases) {
+    const base = bases.reduce((s, b) => s + b, 0), partes = bases.map((b) => base ? Math.floor(valor * b / base) : 0);
+    let resta = Math.min(valor, base) - partes.reduce((s, p) => s + p, 0);
+    for (let n = 0; resta > 0; n = (n + 1) % bases.length) if (partes[n] < bases[n]) { partes[n]++; resta--; }
+    return partes;
+  }
+  if (v.desconto) { repartir(v.desconto, v.itens.map((i) => i.q * i.preco - i.desc)).forEach((d, n) => { v.itens[n].desc += d; }); }
+  v.desconto = 0;              // o desconto fica sempre nas peças: assim cada loja sabe o que é dela
+  const daCasa = (i) => i.loja === D.loja, temOutra = () => v.itens.some((i) => !daCasa(i));
+  /* Quanto vai para cada loja. desc: descontos ainda não aplicados, na janela de desconto. */
+  function divisao(desc = v.itens.map((i) => i.desc)) {
+    const lojas = new Map([[D.loja, { nome: D.loja_nome, casa: true, pecas: 0, valor: 0, desc: 0 }]]);
+    v.itens.forEach((i, n) => { const l = lojas.get(i.loja) || { nome: i.loja_nome, pecas: 0, valor: 0, desc: 0 }; l.pecas += i.q; l.valor += i.q * i.preco - desc[n]; l.desc += desc[n]; lojas.set(i.loja, l); });
+    return [...lojas.values()].filter((l) => l.pecas);
+  }
+  const quadroDivisao = (desc) => el("div", { classe: "divisao" }, divisao(desc).map((l) => el("div", { classe: l.casa ? "" : "outra" }, el("b", {}, l.nome), el("b", { classe: "num" }, brl(l.valor)),
+    el("span", { classe: "p" }, `${l.pecas} peça${l.pecas > 1 ? "s" : ""}${l.desc ? `, com ${brl(l.desc)} de desconto` : ""}`))));
   const subtotal = () => v.itens.reduce((s, i) => s + i.q * i.preco - i.desc, 0);
-  const total = () => subtotal() - v.desconto + (v.entrega ? v.entrega.taxa : 0);
+  const total = () => subtotal() + (v.entrega ? v.entrega.taxa : 0);
   const pago = () => v.pagamentos.reduce((s, p) => s + p.valor, 0);
   const pecas = () => v.itens.reduce((s, i) => s + i.q, 0);
 
@@ -36,18 +54,33 @@
   }
 
   /* --- itens --- */
-  function incluir(x) {
+  /* de: a loja de onde a peça sai; sem ela, é a loja da venda. */
+  function incluir(x, de) {
     aviso();
-    const i = v.itens.find((k) => k.id === x.id);
-    if (i) { if (D.tipo !== "orcamento" && i.q >= x.disponivel) return aviso(`Só há ${x.disponivel} de ${x.rotulo}.`); i.q++; i.disp = x.disponivel; }
-    else { if (D.tipo !== "orcamento" && x.disponivel < 1) return aviso(x.separado > 0 ? `${x.rotulo} está separado para um pedido.` : `${x.rotulo} está sem estoque.`); v.itens.push({ id: x.id, rotulo: x.rotulo, sku: x.sku, q: 1, preco: cent(x.preco), desc: 0, obs: "", disp: x.disponivel }); }
+    const loja = de ? de.id : D.loja, disp = de ? de.disponivel : x.disponivel, i = v.itens.find((k) => k.id === x.id && k.loja === loja);
+    const falta = D.tipo !== "orcamento" ? disp <= (i ? i.q : 0) : !de && !i && disp < 1 && x.outras.length;
+    if (falta) {
+      if (!de && x.outras.length) return oferecer(x);
+      return aviso(i ? `Só há ${disp} de ${x.rotulo}${de ? ` na ${de.nome}` : ""}.` : x.separado > 0 ? `${x.rotulo} está separado para um pedido.` : `${x.rotulo} está sem estoque.`);
+    }
+    if (i) { i.q++; i.disp = disp; i.outras = x.outras; }
+    else v.itens.push({ id: x.id, loja, loja_nome: de ? de.nome : D.loja_nome, outras: x.outras, rotulo: x.rotulo, sku: x.sku, q: 1, preco: cent(x.preco), desc: 0, obs: "", disp });
     v.pagamentos = []; vendo = false; busca.value = ""; desenhar();
+  }
+  /* A peça acabou aqui, mas há em outra loja: a pessoa confirma de onde ela sai. */
+  function oferecer(x) {
+    const d = janela(x.rotulo, el("p", {}, x.disponivel > 0 ? `Na ${D.loja_nome} só há ${x.disponivel}.` : `Não há esta peça na ${D.loja_nome}.`), ...x.outras.map((o) => el("div", { classe: "da-outra" },
+      el("b", {}, `${o.nome} tem ${o.disponivel}`), el("p", {}, `A peça sai do estoque da ${o.nome}, e o valor dela vai para a ${o.nome}.`), el("button", { classe: "btn azul largo", type: "button", clique: () => { d.close(); incluir(x, o); } }, `Vender a peça da ${o.nome}`))),
+      el("button", { classe: "btn largo", type: "button", clique: () => d.close() }, "Escolher outra"));
   }
   function mudarQtd(i, n) {
     if (n < 1) v.itens.splice(v.itens.indexOf(i), 1);
-    else if (n > i.q && D.tipo !== "orcamento" && n > i.disp) return aviso(`Só há ${i.disp} de ${i.rotulo}.`);
+    else if (n > i.q && D.tipo !== "orcamento" && n > i.disp) {
+      if (daCasa(i) && i.outras.length) return oferecer({ id: i.id, rotulo: i.rotulo, sku: i.sku, preco: dec(i.preco), disponivel: i.disp, separado: 0, outras: i.outras });
+      return aviso(`Só há ${i.disp} de ${i.rotulo}${daCasa(i) ? "" : ` na ${i.loja_nome}`}.`);
+    }
     else { i.q = n; i.desc = Math.min(i.desc, i.q * i.preco); }
-    v.pagamentos = []; v.desconto = Math.min(v.desconto, subtotal()); aviso(); if (!v.itens.length) { v.desconto = 0; vendo = true; } desenhar();
+    v.pagamentos = []; aviso(); if (!v.itens.length) vendo = true; desenhar();
   }
   /* Desconto em R$ ou em %, um preenchendo o outro. */
   function camposDesconto(base, atual) {
@@ -60,7 +93,7 @@
   function abrirItem(i) {
     const c = camposDesconto(i.q * i.preco, i.desc), obs = el("input", { value: i.obs, maxlength: 200 }), erro = el("p", { classe: "aviso-campo", role: "alert" });
     const d = janela(i.rotulo, el("div", { classe: "form" }, el("p", { classe: "suave" }, `${i.q} × ${brl(i.preco)} = ${brl(i.q * i.preco)}`), c.html, el("label", { classe: "campo" }, el("span", {}, "Observação do item"), obs), erro,
-      el("div", { classe: "acoes" }, el("button", { classe: "btn azul", clique: () => { const x = cent(c.r.value); if (x < 0 || x > i.q * i.preco) { erro.textContent = "O desconto é maior que o preço."; return; } i.desc = x; i.obs = obs.value.trim(); v.pagamentos = []; v.desconto = Math.min(v.desconto, subtotal()); d.close(); desenhar(); } }, "Aplicar"),
+      el("div", { classe: "acoes" }, el("button", { classe: "btn azul", clique: () => { const x = cent(c.r.value); if (x < 0 || x > i.q * i.preco) { erro.textContent = "O desconto é maior que o preço."; return; } i.desc = x; i.obs = obs.value.trim(); v.pagamentos = []; d.close(); desenhar(); } }, "Aplicar"),
         el("button", { classe: "btn perigo", clique: () => { d.close(); mudarQtd(i, 0); } }, icone("lixo"), "Tirar da lista"))));
   }
 
@@ -79,16 +112,18 @@
   busca.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); procurar(true); } });
   $("#ver-produtos").addEventListener("click", () => { vendo = !vendo; if (vendo) procurar(true); else { busca.value = ""; desenhar(); } });
 
+  /* "Praia: 9": o que há nas outras lojas, somando os tamanhos. */
+  const fora = (p) => { const n = new Map(); for (const x of p.variacoes) for (const o of x.outras) n.set(o.nome, (n.get(o.nome) || 0) + o.disponivel); return [...n].map(([k, q]) => `${curto(k)}:\u00a0${q}`).join(" · "); };
   function vitrine() {
     const chip = (id, nome) => el("button", { classe: "chip", type: "button", "aria-pressed": String(categoria === id), clique: () => { categoria = id; procurar(true); } }, nome);
     return [D.categorias.length > 0 && el("div", { classe: "chips" }, chip("", "Tudo"), D.categorias.map((c) => chip(String(c.id), c.nome))), el("p", {}, "\u00a0"),
-      ultimos.length ? el("div", { classe: "vitrine" }, ultimos.map((p) => el("button", { classe: `peca${p.disponivel < 1 ? " fora" : ""}`, type: "button", clique: () => p.variacoes.length === 1 ? incluir(p.variacoes[0]) : janelaGrade(p, incluir, D.tipo === "orcamento") },
+      ultimos.length ? el("div", { classe: "vitrine" }, ultimos.map((p) => el("button", { classe: `peca${p.disponivel < 1 && !fora(p) ? " fora" : ""}`, type: "button", clique: () => p.variacoes.length === 1 ? incluir(p.variacoes[0]) : janelaGrade(p, (x) => incluir(x), D.tipo === "orcamento", oferecer) },
         p.foto ? el("img", { classe: "foto", src: p.foto, alt: "", loading: "lazy" }) : el("span", { classe: "foto" }, icone("produtos")),
-        el("span", { classe: "txt" }, el("span", { classe: "nome" }, p.nome), el("span", { classe: "forte" }, brl(Math.min(...p.variacoes.map((x) => cent(x.preco))))), el("span", { classe: "p suave" }, quanto(p))))))
+        el("span", { classe: "txt" }, el("span", { classe: "nome" }, p.nome), el("span", { classe: "forte" }, brl(Math.min(...p.variacoes.map((x) => cent(x.preco))))), el("span", { classe: "p suave" }, [(p.disponivel > 0 || !fora(p)) && quanto(p), fora(p)].filter(Boolean).join(" · "))))))
         : el("div", { classe: "vazio" }, icone("buscar"), el("p", {}, busca.value ? "Nenhum produto com esse nome ou código." : "Nenhum produto à venda ainda."))].filter(Boolean);
   }
   const listaItens = () => v.itens.map((i) => el("div", { classe: "item" },
-    el("button", { classe: "abre", type: "button", clique: () => abrirItem(i) }, el("b", {}, i.rotulo), el("span", { classe: "p suave" }, `${brl(i.preco)} cada${i.desc ? ` · desconto ${brl(i.desc)}` : ""}${i.obs ? ` · ${i.obs}` : ""}`)),
+    el("button", { classe: "abre", type: "button", clique: () => abrirItem(i) }, el("b", {}, i.rotulo), el("span", { classe: "p suave" }, `${brl(i.preco)} cada${i.desc ? ` · desconto ${brl(i.desc)}` : ""}${i.obs ? ` · ${i.obs}` : ""}`), temOutra() && el("span", { classe: `selo ${daCasa(i) ? "pedido" : "aviso"}` }, `Sai da ${i.loja_nome}`)),
     el("div", { classe: "passo" }, el("button", { type: "button", "aria-label": `Menos um ${i.rotulo}`, clique: () => mudarQtd(i, i.q - 1) }, icone(i.q === 1 ? "lixo" : "menos")), el("b", {}, i.q), el("button", { type: "button", "aria-label": `Mais um ${i.rotulo}`, clique: () => mudarQtd(i, i.q + 1) }, icone("soma"))),
     el("div", { classe: "num forte" }, brl(i.q * i.preco - i.desc))));
 
@@ -114,9 +149,36 @@
     const t = el("textarea", { rows: 4, maxlength: 500, "aria-label": "Observação", classe: "entrada" }); t.value = v.observacao;
     const d = janela("Observação", el("div", { classe: "form" }, t, el("button", { classe: "btn azul", clique: () => { v.observacao = t.value.trim(); d.close(); desenhar(); } }, "Aplicar")));
   }
+  /* Desconto em R$ ou %, nas peças marcadas. */
   function escolherDesconto() {
-    const base = subtotal(), c = camposDesconto(base, v.desconto), erro = el("p", { classe: "aviso-campo", role: "alert" });
-    const d = janela("Desconto na venda", el("div", { classe: "form" }, el("p", { classe: "suave" }, `Sobre ${brl(base)}`), c.html, erro, el("button", { classe: "btn azul", clique: () => { const x = cent(c.r.value); if (x < 0 || x > base) { erro.textContent = "O desconto é maior que a venda."; return; } v.desconto = x; v.pagamentos = []; d.close(); desenhar(); } }, "Aplicar")));
+    const antes = v.itens.map((i) => i.desc), cheio = v.itens.map((i) => i.q * i.preco), tinha = antes.reduce((s, x) => s + x, 0);
+    const marcas = v.itens.map((i, n) => v.itens.length === 1 || antes[n] > 0); let pct = false, mexeu = false, novo = antes;
+    const campo = el("input", { value: virg(tinha), inputmode: "decimal", "aria-label": "Valor do desconto" }), nota = el("p", { classe: "suave", role: "status" }), quadro = el("div"), linhas = el("div", { classe: "marcar" });
+    const emReais = el("button", { classe: "chip", type: "button", clique: () => trocar(false) }, "R$"), emPct = el("button", { classe: "chip", type: "button", clique: () => trocar(true) }, "%"), ok = el("button", { classe: "btn azul", type: "button" });
+    const itens = v.itens.map((i, n) => {
+      const c = el("input", { type: "checkbox", checked: marcas[n] }), de = el("span", { classe: "p suave" }), por = el("b");
+      c.addEventListener("change", () => { marcas[n] = c.checked; mexeu = true; conta(); });
+      linhas.append(el("label", {}, c, el("span", {}, el("b", {}, i.q > 1 ? `${i.q}x ${i.rotulo}` : i.rotulo), temOutra() && el("span", { classe: "p suave" }, i.loja_nome)), el("span", { classe: "num" }, de, por)));
+      return { de, por };
+    });
+    const trocar = (p) => { if (p !== pct) { pct = p; mexeu = true; campo.value = p ? "10" : "0,00"; } campo.focus(); campo.select(); conta(); };
+    function conta() {
+      const bases = cheio.map((x, n) => marcas[n] ? x : 0), base = bases.reduce((s, x) => s + x, 0), n = marcas.filter(Boolean).length;
+      const valor = pct ? Math.round(base * (parseFloat(campo.value.replace(",", ".")) || 0) / 100) : cent(campo.value);
+      const erro = valor > 0 && !n ? "Marque pelo menos uma peça." : valor > base ? "O desconto é maior que o valor das peças marcadas." : valor < 0 ? "Confira o valor do desconto." : "";
+      novo = !mexeu ? antes : erro ? v.itens.map(() => 0) : repartir(valor, bases);
+      itens.forEach((x, k) => { x.de.textContent = novo[k] ? `De ${brl(cheio[k])}` : "Sem desconto"; x.por.textContent = brl(cheio[k] - novo[k]); });
+      if (temOutra()) quadro.replaceChildren(quadroDivisao(novo));
+      const donas = new Set(v.itens.filter((_, k) => novo[k]).map((i) => i.loja_nome));
+      nota.className = erro ? "aviso-campo" : "suave"; nota.textContent = erro || (n > 1 && valor ? "O desconto é repartido entre as peças marcadas, na proporção do preço." : temOutra() && donas.size === 1 ? `Só a ${[...donas][0]} recebe menos.` : "\u00a0");
+      emReais.setAttribute("aria-pressed", String(!pct)); emPct.setAttribute("aria-pressed", String(pct));
+      ok.disabled = !!erro; ok.textContent = erro ? "Aplicar" : `Aplicar, total ${brl(cheio.reduce((s, x, k) => s + x - novo[k], 0) + (v.entrega ? v.entrega.taxa : 0))}`;
+    }
+    campo.addEventListener("input", () => { mexeu = true; conta(); }); campo.addEventListener("focus", () => campo.select());
+    ok.addEventListener("click", () => { v.itens.forEach((i, n) => { i.desc = novo[n]; }); v.pagamentos = []; d.close(); desenhar(); });
+    const d = janela("Desconto", el("div", { classe: "form" }, el("div", { classe: "campo" }, el("span", {}, "De quanto?"), el("div", { classe: "com-botao" }, campo, emReais, emPct)),
+      el("fieldset", {}, el("legend", {}, "Em quais peças?"), linhas), quadro, nota, ok));
+    conta();
   }
   function lado() {
     const acao = (ic, nome, valor, f) => el("button", { classe: "linha-acao", type: "button", clique: f }, icone(ic), nome, el("span", {}, valor));
@@ -124,8 +186,9 @@
     const val = D.tipo === "orcamento" && el("input", { type: "date", value: v.validade }); if (val) val.addEventListener("change", () => { v.validade = val.value; salvar(); });
     if (D.caixas.length && !D.caixas.some((c) => c.id === v.caixa_sessao_id)) v.caixa_sessao_id = D.caixas[0].id;
     $("#lado").replaceChildren(...[el("div", {}, el("h2", {}, v.itens.length ? `${pecas()} peça${pecas() > 1 ? "s" : ""}` : "Nenhuma peça"), O && el("p", { classe: "p suave" }, `Do ${O.tipo === "pedido" ? "pedido" : "orçamento"} ${O.numero}`)),
-      el("div", { classe: "escolhas" }, acao("clientes", "Cliente", v.cliente ? v.cliente.nome : D.tipo === "orcamento" ? "Obrigatório" : "Avulso", escolherCliente), acao("porcento", "Desconto", v.desconto ? `- ${brl(v.desconto)}` : "Nenhum", () => v.itens.length ? escolherDesconto() : aviso("Adicione uma peça antes.")),
+      el("div", { classe: "escolhas" }, acao("clientes", "Cliente", v.cliente ? v.cliente.nome : D.tipo === "orcamento" ? "Obrigatório" : "Avulso", escolherCliente), acao("porcento", "Desconto", v.itens.some((i) => i.desc) ? `- ${brl(v.itens.reduce((s, i) => s + i.desc, 0))}` : "Nenhum", () => v.itens.length ? escolherDesconto() : aviso("Adicione uma peça antes.")),
         acao("caminhao", "Entrega", v.entrega ? `${v.entrega.endereco}${v.entrega.taxa ? ` · ${brl(v.entrega.taxa)}` : ""}` : "Leva na hora", escolherEntrega), acao("nota", "Observação", v.observacao || "Nenhuma", escolherTexto)),
+      temOutra() && el("div", {}, el("h2", {}, "Divisão entre lojas"), quadroDivisao()),
       val && el("label", { classe: "campo" }, el("span", {}, "Válido até"), val), opcoes(D.vendedores, v.vendedor_id, (x) => { v.vendedor_id = x; salvar(); }, "Vendedor"),
       D.tipo === "venda" && D.caixas.length > 1 && opcoes(D.caixas, v.caixa_sessao_id, (x) => { v.caixa_sessao_id = x; salvar(); }, "Caixa")].filter(Boolean));
   }
@@ -137,6 +200,7 @@
       const falta = total() - pago();
       if (falta <= 0 && v.pagamentos.length) return enviar(d);
       corpo.replaceChildren(el("div", { classe: "falta" }, el("span", { classe: "suave" }, v.pagamentos.length ? "Falta receber" : "Total"), el("strong", {}, brl(falta))),
+        temOutra() ? el("div", { classe: "antes-pagar" }, quadroDivisao(), el("p", { classe: "p suave" }, `O cliente paga tudo aqui. A parte da outra loja fica anotada no acerto entre lojas.`)) : "",
         el("div", { classe: "pagos" }, v.pagamentos.map((p, n) => el("div", {}, p.nome, el("span", { classe: "num" }, brl(p.valor)), el("button", { classe: "btn redondo limpo", type: "button", "aria-label": `Tirar ${p.nome}`, clique: () => { v.pagamentos.splice(n, 1); passo1(); } }, icone("fechar"))))),
         el("div", { classe: "formas" }, D.formas.filter((f) => f.tipo !== "credito_loja" || (v.cliente && cent(v.cliente.vale) > 0)).filter((f) => f.tipo !== "crediario" || v.cliente).filter((f) => !["credito_loja", "crediario"].includes(f.tipo) || !v.pagamentos.some((p) => p.forma_id === f.id)).map((f) => el("button", { classe: "btn", type: "button", clique: () => passo2(f) }, f.nome))));
       if (total() === 0) corpo.append(el("button", { classe: "btn azul largo grande", clique: () => enviar(d) }, "Concluir venda"));
@@ -162,7 +226,7 @@
   }
 
   async function enviar(d, autorizacao) {
-    const corpo = { tipo: D.tipo, chave: v.chave, itens: v.itens.map((i) => ({ variacao_id: i.id, quantidade: i.q, desconto: dec(i.desc), observacao: i.obs })), desconto: dec(v.desconto), total: dec(total()), cliente_id: v.cliente?.id, vendedor_id: v.vendedor_id,
+    const corpo = { tipo: D.tipo, chave: v.chave, itens: v.itens.map((i) => ({ variacao_id: i.id, loja_id: i.loja, quantidade: i.q, desconto: dec(i.desc), observacao: i.obs })), total: dec(total()), cliente_id: v.cliente?.id, vendedor_id: v.vendedor_id,
       entrega: v.entrega && { ...v.entrega, taxa: dec(v.entrega.taxa) }, validade: v.validade, observacao: v.observacao, origem_id: v.origem_id, caixa_sessao_id: v.caixa_sessao_id, autorizacao,
       pagamentos: v.pagamentos.map((p) => ({ forma_id: p.forma_id, valor: dec(p.valor), recebido: dec(p.recebido), parcelas: p.parcelas })) };
     const b = $("#concluir"); b.disabled = true; $$("button", d || document.createElement("i")).forEach((x) => { x.disabled = true; });
@@ -179,8 +243,8 @@
     }
   }
   async function atualizarPrecos() {
-    for (const i of v.itens) { try { const r = await api(`/api/produtos?q=${encodeURIComponent(i.sku)}`); for (const p of r.produtos) { const x = p.variacoes.find((k) => k.id === i.id); if (x) { i.preco = cent(x.preco); i.disp = x.disponivel; i.desc = Math.min(i.desc, i.q * i.preco); } } } catch { /* tenta no próximo envio */ } }
-    v.pagamentos = []; v.desconto = Math.min(v.desconto, subtotal()); desenhar();
+    for (const i of v.itens) { try { const r = await api(`/api/produtos?q=${encodeURIComponent(i.sku)}`); for (const p of r.produtos) { const x = p.variacoes.find((k) => k.id === i.id); if (x) { i.preco = cent(x.preco); i.outras = x.outras; i.disp = daCasa(i) ? x.disponivel : x.outras.find((o) => o.id === i.loja)?.disponivel || 0; i.desc = Math.min(i.desc, i.q * i.preco); } } } catch { /* tenta no próximo envio */ } }
+    v.pagamentos = []; desenhar();
   }
   function autorizar(motivo) {
     const e = el("input", { type: "email", autocomplete: "off" }), s = el("input", { type: "password", autocomplete: "off" });
@@ -190,7 +254,7 @@
   function pronto(r) {
     const novo = () => location.assign(D.tipo === "venda" ? "/vender" : `/vender?tipo=${D.tipo}`);
     const d = janela({ venda: "Venda concluída", pedido: "Pedido salvo", orcamento: "Orçamento salvo" }[D.tipo], el("div", { classe: "pronto" }, (() => { const i = icone("ok"); i.classList.add("grande"); return i; })(), el("p", { classe: "suave" }, `Número ${r.numero}`), el("strong", { classe: "v" }, brl(cent(r.total))),
-      cent(r.troco) > 0 && el("p", { classe: "recado aviso" }, `Troco: ${brl(cent(r.troco))}`), el("div", { classe: "formas" }, el("a", { classe: "btn", href: r.recibo, target: "_blank", rel: "noopener" }, icone("imprimir"), D.tipo === "venda" ? "Recibo" : "Imprimir"), el("a", { classe: "btn", href: r.ver }, icone("olho"), "Ver detalhes")), el("p", {}, "\u00a0"),
+      cent(r.troco) > 0 && el("p", { classe: "recado aviso" }, `Troco: ${brl(cent(r.troco))}`), temOutra() && quadroDivisao(), el("div", { classe: "formas" }, el("a", { classe: "btn", href: r.recibo, target: "_blank", rel: "noopener" }, icone("imprimir"), D.tipo === "venda" ? "Recibo" : "Imprimir"), el("a", { classe: "btn", href: r.ver }, icone("olho"), "Ver detalhes")), el("p", {}, "\u00a0"),
       el("button", { classe: "btn azul largo grande", clique: () => d.close() }, { venda: "Nova venda", pedido: "Novo pedido", orcamento: "Novo orçamento" }[D.tipo])));
     d.addEventListener("close", novo);
   }

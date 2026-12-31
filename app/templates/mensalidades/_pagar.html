@@ -1,0 +1,2 @@
+{% import '_m.html' as m %}
+<p>Pague por Pix para <b>{{ cobranca.pix_nome }}</b>:</p>{{ m.copiar(cobranca.pix_chave) }}{% if cobranca.contato %}<p>Depois envie o comprovante para <b>{{ cobranca.contato }}</b>.</p>{% endif %}

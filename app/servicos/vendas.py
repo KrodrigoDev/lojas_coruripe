@@ -7,8 +7,8 @@ from flask import g
 
 from .. import db, seguranca
 from ..util import (ErroNegocio, centavos, hoje, ler_data, ler_decimal, ler_id, ler_inteiro, ler_texto, ler_uuid)
-from . import caixa, clientes, estoque
-from .catalogo import JUNTA, PRECO, ROTULO
+from . import acerto, caixa, clientes, estoque
+from .catalogo import JUNTA, PRECO, ROTULO, outras_lojas
 
 ZERO = Decimal("0.00")
 
@@ -24,11 +24,13 @@ def _ler_itens(brutos, origem):
         raise ErroNegocio("Adicione pelo menos um item.")
     pedidos = [(ler_id(b.get("variacao_id")), ler_inteiro(b.get("quantidade"), minimo=1, maximo=9999),
                 ler_decimal(b.get("desconto"), "o desconto do item", vazio=ZERO),
-                ler_texto(b.get("observacao"), "a observação", False)) for b in brutos if isinstance(b, dict)]
+                ler_texto(b.get("observacao"), "a observação", False), ler_id(b.get("loja_id"), "a loja da peça", False) or g.loja["id"]) for b in brutos if isinstance(b, dict)]
     if not pedidos:
         raise ErroNegocio("Adicione pelo menos um item.")
     ids = [p[0] for p in pedidos]
-    if len(set(ids)) != len(ids):
+    if not {p[4] for p in pedidos} <= {g.loja["id"], *(x["id"] for x in outras_lojas())}:
+        raise ErroNegocio("Uma das peças é de uma loja que não está disponível. Tire-a da lista.")
+    if len({(p[0], p[4]) for p in pedidos}) != len(ids):
         raise ErroNegocio("O mesmo item aparece duas vezes. Some as quantidades.")
     pecas = {x["id"]: x for x in db.todos(
         f"SELECT va.id, va.custo_medio, {ROTULO} rotulo, {PRECO} preco, coalesce(p.comissao_pct, :com) comissao"
@@ -38,7 +40,7 @@ def _ler_itens(brutos, origem):
     if origem and (origem["tipo"] == "pedido" or not origem["validade"] or origem["validade"] >= hoje()):
         combinado = {i["variacao_id"]: i["preco_unitario"] for i in itens_da(origem["id"])}
     itens = []
-    for vid, qtd, desc, obs in pedidos:
+    for vid, qtd, desc, obs, dona in pedidos:
         if vid not in pecas:
             raise ErroNegocio("Um dos itens não está mais à venda. Tire-o da lista.")
         x = pecas[vid]
@@ -46,7 +48,7 @@ def _ler_itens(brutos, origem):
         if desc > preco * qtd:
             raise ErroNegocio(f"O desconto de {x['rotulo']} é maior que o preço.")
         itens.append({"v": vid, "descricao": x["rotulo"][:300], "q": qtd, "preco": preco, "desc": desc,
-                      "custo": x["custo_medio"], "com": x["comissao"], "obs": obs})
+                      "custo": x["custo_medio"], "com": x["comissao"], "obs": obs, "loja": dona})
     return itens
 
 
@@ -169,19 +171,20 @@ def gravar(d):
                         e=ler_texto(entrega.get("endereco"), "o endereço de entrega", maximo=300),
                         q=ler_texto(entrega.get("entregador"), "o entregador", False))
         if tipo != "orcamento":
-            estoque.travar(loja, [i["v"] for i in itens] + ([x["variacao_id"] for x in itens_da(origem_id)] if origem else []))
+            estoque.travar_pares([(i["loja"], i["v"]) for i in itens] + ([(x["loja_id"], x["variacao_id"]) for x in itens_da(origem_id)] if origem else []))
         if origem:
             _encerrar_origem(origem)
-        for i in sorted(itens, key=lambda x: x["v"]):
+        for i in sorted(itens, key=lambda x: (x["loja"], x["v"])):
             iid = db.valor("INSERT INTO venda_item (venda_id, variacao_id, descricao, quantidade, preco_unitario, desconto,"
-                           " custo_unitario, comissao_pct, observacao) VALUES (:venda,:v,:descricao,:q,:preco,:desc,:custo,:com,:obs)"
+                           " custo_unitario, comissao_pct, observacao, loja_id) VALUES (:venda,:v,:descricao,:q,:preco,:desc,:custo,:com,:obs,:loja)"
                            " RETURNING id", venda=vid, **i)
             if tipo == "venda":
-                estoque.lancar(loja, i["v"], "venda", -i["q"], venda_item_id=iid)
+                estoque.lancar(i["loja"], i["v"], "venda", -i["q"], venda_item_id=iid)
             elif tipo == "pedido":
-                estoque.reservar(loja, i["v"], i["q"])
+                estoque.reservar(i["loja"], i["v"], i["q"])
         if tipo == "venda":
             _pagar(vid, total, cliente_id, d.get("pagamentos"))
+            acerto.da_venda(vid, loja, [(i["q"], i["descricao"], i["loja"], i["preco"] * i["q"] - i["desc"]) for i in itens], subtotal - desconto)
             db.executar("UPDATE venda SET situacao = 'concluida', concluida_em = now() WHERE id = :v", v=vid)
     if autorizado:
         seguranca.auditar("DESCONTO_AUTORIZADO", "venda", vid, {"por": autorizado, "desconto": bruto - subtotal + desconto})
@@ -191,7 +194,7 @@ def gravar(d):
 def _encerrar_origem(origem):
     if origem["tipo"] == "pedido":
         for i in itens_da(origem["id"]):
-            estoque.reservar(origem["loja_id"], i["variacao_id"], -i["quantidade"])
+            estoque.reservar(i["loja_id"], i["variacao_id"], -i["quantidade"])
     db.executar("UPDATE venda SET situacao = 'concluida', concluida_em = now() WHERE id = :o", o=origem["id"])
 
 
@@ -201,33 +204,40 @@ def cancelar(venda_id, motivo):
         v = db.um("SELECT * FROM venda WHERE id = :v AND loja_id = :l FOR UPDATE", v=venda_id, l=g.loja["id"])
         if not v or v["situacao"] == "cancelada" or (v["tipo"] != "venda" and v["situacao"] != "aberta"):
             raise ErroNegocio("Este registro não pode mais ser cancelado.")
-        itens = itens_da(venda_id)
-        if v["tipo"] != "orcamento":
-            estoque.travar(v["loja_id"], [i["variacao_id"] for i in itens])
-        if v["tipo"] == "pedido":
-            for i in itens:
-                estoque.reservar(v["loja_id"], i["variacao_id"], -i["quantidade"])
         if v["tipo"] == "venda":
             seguranca.exigir("gerente", "cancelar uma venda")
-            if db.valor("SELECT 1 FROM devolucao WHERE venda_id = :v", v=venda_id):
-                raise ErroNegocio("Esta venda já teve troca ou devolução e não pode ser cancelada.")
-            if db.valor("SELECT 1 FROM recebimento r JOIN conta_receber c ON c.id = r.conta_receber_id WHERE c.venda_id = :v", v=venda_id):
-                raise ErroNegocio("O cliente já pagou parcelas desta venda. Faça uma devolução.")
-            for i in itens:
-                estoque.lancar(v["loja_id"], i["variacao_id"], "cancelamento", i["quantidade"], venda_item_id=i["id"], motivo=motivo)
-            for p in pagamentos_da(venda_id):
-                if p["tipo"] == "dinheiro":
-                    caixa.lancar(caixa.travar_aberta(_sessao_se_aberta(v["caixa_sessao_id"]))["id"], "estorno", p["valor"], f"Cancelamento da venda {v['numero']}")
-                if p["tipo"] == "credito_loja":
-                    clientes.lancar_vale(v["cliente_id"], p["valor"], venda_id=venda_id)
-            db.executar("UPDATE conta_receber SET cancelada = true WHERE venda_id = :v", v=venda_id)
-        db.executar("UPDATE venda SET situacao = 'cancelada', cancelada_em = now(), cancelada_por = :u, motivo_cancelamento = :m"
-                    " WHERE id = :v", u=g.usuario["id"], m=motivo, v=venda_id)
+        desfazer(v, motivo)
     seguranca.auditar("CANCELAMENTO", v["tipo"], venda_id, {"motivo": motivo, "total": v["total"]})
 
 
+def desfazer(v, motivo, estornar=True):
+    """Dentro de uma transação, com a venda já travada. Sem estorno quando o caixa inteiro está sendo apagado."""
+    itens = itens_da(v["id"])
+    if v["tipo"] != "orcamento":
+        estoque.travar_pares([(i["loja_id"], i["variacao_id"]) for i in itens])
+    if v["tipo"] == "pedido":
+        for i in itens:
+            estoque.reservar(i["loja_id"], i["variacao_id"], -i["quantidade"])
+    if v["tipo"] == "venda":
+        if db.valor("SELECT 1 FROM devolucao WHERE venda_id = :v", v=v["id"]):
+            raise ErroNegocio(f"A venda {v['numero']} já teve troca ou devolução e não pode ser cancelada.")
+        if db.valor("SELECT 1 FROM recebimento r JOIN conta_receber c ON c.id = r.conta_receber_id WHERE c.venda_id = :v", v=v["id"]):
+            raise ErroNegocio(f"O cliente já pagou parcelas da venda {v['numero']}. Faça uma devolução.")
+        for i in itens:
+            estoque.lancar(i["loja_id"], i["variacao_id"], "cancelamento", i["quantidade"], venda_item_id=i["id"], motivo=motivo)
+        for p in pagamentos_da(v["id"]):
+            if p["tipo"] == "dinheiro" and estornar:
+                caixa.lancar(caixa.travar_aberta(_sessao_se_aberta(v["caixa_sessao_id"]))["id"], "estorno", p["valor"], f"Cancelamento da venda {v['numero']}")
+            if p["tipo"] == "credito_loja":
+                clientes.lancar_vale(v["cliente_id"], p["valor"], venda_id=v["id"])
+        db.executar("UPDATE conta_receber SET cancelada = true WHERE venda_id = :v", v=v["id"])
+        acerto.desfazer(v["id"])
+    db.executar("UPDATE venda SET situacao = 'cancelada', cancelada_em = now(), cancelada_por = :u, motivo_cancelamento = :m"
+                " WHERE id = :v", u=g.usuario["id"], m=motivo, v=v["id"])
+
+
 def _sessao_se_aberta(sessao_id):
-    return db.valor("SELECT id FROM caixa_sessao WHERE id = :s AND fechado_em IS NULL", s=sessao_id)
+    return db.valor("SELECT id FROM caixa_sessao WHERE id = :s AND fechado_em IS NULL AND apagado_em IS NULL", s=sessao_id)
 
 
 def devolver(venda_id, brutos, destino, forma_id, motivo, chave, volta_estoque):
@@ -265,12 +275,12 @@ def devolver(venda_id, brutos, destino, forma_id, motivo, chave, volta_estoque):
         did = db.valor("INSERT INTO devolucao (loja_id, numero, venda_id, cliente_id, destino, forma_id, motivo, usuario_id, chave_unica)"
                        " VALUES (:l,proximo_numero(:l,'devolucao'),:v,:c,:d,:f,:m,:u,:k) RETURNING id", l=g.loja["id"], v=venda_id,
                        c=v["cliente_id"], d=destino, f=forma and forma["id"], m=motivo, u=g.usuario["id"], k=chave)
-        estoque.travar(g.loja["id"], [x[0]["variacao_id"] for x in linhas])
+        estoque.travar_pares([(x[0]["loja_id"], x[0]["variacao_id"]) for x in linhas])
         for i, q, x in linhas:
             iid = db.valor("INSERT INTO devolucao_item (devolucao_id, venda_item_id, quantidade, valor, volta_estoque)"
                            " VALUES (:d,:i,:q,:x,:e) RETURNING id", d=did, i=i["id"], q=q, x=x, e=volta_estoque)
             if volta_estoque:
-                estoque.lancar(g.loja["id"], i["variacao_id"], "devolucao", q, devolucao_item_id=iid)
+                estoque.lancar(i["loja_id"], i["variacao_id"], "devolucao", q, devolucao_item_id=iid)
         # O que ainda é dívida desta venda é abatido antes, da última parcela para a primeira.
         abatido = ZERO
         db.executar("SELECT 1 FROM conta_receber WHERE venda_id = :v ORDER BY id FOR UPDATE", v=venda_id)
@@ -280,6 +290,7 @@ def devolver(venda_id, brutos, destino, forma_id, motivo, chave, volta_estoque):
                 db.executar("UPDATE conta_receber SET abatido = abatido + :x WHERE id = :p", x=parte, p=p["id"])
                 abatido += parte
         resto = valor - abatido
+        acerto.da_devolucao(v, g.loja["id"], [(q, i["descricao"], i["loja_id"], x) for i, q, x in linhas], abatido)
         if resto and destino == "credito_loja":
             clientes.lancar_vale(v["cliente_id"], resto, devolucao_id=did)
         elif resto and forma["tipo"] == "dinheiro":
@@ -295,8 +306,8 @@ def vendedores():
 
 
 def itens_da(venda_id):
-    return db.todos("SELECT i.*, va.sku, coalesce((SELECT sum(d.quantidade) FROM devolucao_item d WHERE d.venda_item_id = i.id),0) devolvida"
-                    " FROM venda_item i JOIN produto_variacao va ON va.id = i.variacao_id WHERE i.venda_id = :v ORDER BY i.id", v=venda_id)
+    return db.todos("SELECT i.*, va.sku, lj.nome loja_nome, coalesce((SELECT sum(d.quantidade) FROM devolucao_item d WHERE d.venda_item_id = i.id),0) devolvida"
+                    " FROM venda_item i JOIN produto_variacao va ON va.id = i.variacao_id JOIN loja lj ON lj.id = i.loja_id WHERE i.venda_id = :v ORDER BY i.id", v=venda_id)
 
 
 def pagamentos_da(venda_id):
@@ -314,6 +325,11 @@ def carregar(venda_id):
               " LEFT JOIN venda o ON o.id = v.origem_id WHERE v.id = :v AND v.loja_id = ANY(:l)", v=venda_id, l=[x["id"] for x in g.lojas])
     if v:
         v["itens"], v["pagamentos"] = itens_da(venda_id), pagamentos_da(venda_id)
+        if any(i["loja_id"] != v["loja_id"] for i in v["itens"]):
+            nomes = {i["loja_id"]: i["loja_nome"] for i in v["itens"]}
+            partes = acerto.dividir([(i["loja_id"], i["total"]) for i in v["itens"]], v["subtotal"] - v["desconto"])
+            v["divisao"] = [{"loja_id": x, "nome": nomes[x], "valor": partes[x], "pecas": sum(i["quantidade"] for i in v["itens"] if i["loja_id"] == x)}
+                            for x in sorted(partes, key=lambda x: (x != v["loja_id"], nomes[x]))]
         v["entrega"] = db.um("SELECT * FROM entrega WHERE venda_id = :v", v=venda_id)
         v["devolucoes"] = db.todos("SELECT d.*, f.nome forma, (SELECT sum(valor) FROM devolucao_item WHERE devolucao_id = d.id) valor"
                                    " FROM devolucao d LEFT JOIN forma_pagamento f ON f.id = d.forma_id WHERE d.venda_id = :v ORDER BY d.id", v=venda_id)

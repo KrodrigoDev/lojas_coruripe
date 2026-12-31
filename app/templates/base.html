@@ -18,13 +18,14 @@
 {{ item('clientes.lista', 'clientes', 'Clientes', aqui == 'clientes' and request.endpoint != 'clientes.crediario', 'extra') }}
 {{ item('caixa.inicio', 'caixa', 'Caixa', aqui == 'caixa', 'extra') }}
 {% if pode('gerente') %}{{ item('relatorios.ver', 'relatorios', 'Relatórios', aqui == 'relatorios', 'extra') }}{% endif %}
-{{ item('vendas.mais', 'mais', 'Mais', aqui in ('compras', 'financeiro', 'admin', 'ajuda') or request.endpoint in ('vendas.mais', 'vendas.trocas', 'estoque.transferencias', 'clientes.crediario', 'produtos.cadastros'), 'mais') }}
+{{ item('vendas.mais', 'mais', 'Mais', aqui in ('compras', 'financeiro', 'admin', 'ajuda', 'mensalidades', 'acerto') or request.endpoint in ('vendas.mais', 'vendas.trocas', 'estoque.transferencias', 'clientes.crediario', 'produtos.cadastros'), 'mais') }}
 </nav>
 {% endif %}
 {% block corpo %}
 <main class="tela">
 <header class="topo">{% block voltar %}{% endblock %}<h1>{{ self.titulo() }}</h1>{% block acoes %}{% endblock %}</header>
 {% include '_recados.html' %}
+{% if usuario_menu is not defined and g.loja and pode('gerente') and not pode('principal') and request.endpoint != 'mensalidades.da_loja' %}{% set am = aviso_mensalidade() %}{% if am %}<p class="recado {{ 'erro' if am.atrasada else 'aviso' }}">{{ m.ic('aviso') }}<span>A mensalidade de {{ am.mes }}, de {{ am.valor|brl }}, {{ 'venceu' if am.atrasada else 'vence' }} em {{ am.vencimento|dia }}. <a href="{{ url_for('mensalidades.da_loja') }}">Ver a chave Pix</a></span></p>{% endif %}{% endif %}
 {% block conteudo %}{% endblock %}
 </main>
 {% endblock %}

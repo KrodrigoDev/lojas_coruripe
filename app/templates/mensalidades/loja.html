@@ -1,0 +1,6 @@
+{% extends 'base.html' %}
+{% block titulo %}Mensalidade do sistema{% endblock %}
+{% block voltar %}<a class="volta" href="{{ url_for('vendas.mais') }}" aria-label="Voltar">{{ m.ic('voltar') }}</a>{% endblock %}
+{% block conteudo %}{% if not linhas %}{% call m.vazio('carteira', 'Nenhuma mensalidade por enquanto.') %}{% endcall %}{% else %}
+{% if linhas|rejectattr('pago_em')|list %}<div class="bloco"><div class="form">{% include 'mensalidades/_pagar.html' %}</div></div>{% endif %}
+<table class="lista"><thead><tr><th>Mês</th><th>Pagar até</th><th class="num">Valor</th><th>Situação</th></tr></thead><tbody>{% for x in linhas %}<tr><td><b>{{ x.mes|capitalize }}</b></td><td>{{ x.vencimento|dia }}</td><td class="num">{{ x.valor|brl }}</td><td>{% if x.situacao == 'paga' %}<span class="selo ok">{{ m.ic('ok') }}Paga em {{ x.pago_em|dia }}</span>{% elif x.situacao == 'atrasada' %}<span class="selo erro">{{ m.ic('aviso') }}Vencida</span>{% else %}<span class="selo">A vencer</span>{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}{% endblock %}
