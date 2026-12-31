@@ -70,7 +70,7 @@ def api_produtos():
              "preco": str(v["preco"]), "disponivel": v["disponivel"], "separado": v["reservado"]})
     return jsonify(exato=catalogo.por_codigo(q) if q else None, produtos=[
         {"id": p["id"], "nome": p["nome"], "marca": p["marca"], "codigo": p["codigo"], "disponivel": int(p["disponivel"]), "separado": int(p["quantidade"] - p["disponivel"]),
-         "foto": p["foto"] and url_for("produtos.foto", foto_id=p["foto"]), "variacoes": grade.get(p["id"], [])}
+         "foto": p["foto"] and url_for("produtos.foto", foto_id=p["foto"], mini=1), "variacoes": grade.get(p["id"], [])}
         for p in lista if p["id"] in grade])
 
 

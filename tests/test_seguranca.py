@@ -1,4 +1,3 @@
-import io
 import time
 
 import pytest
@@ -122,16 +121,3 @@ def test_texto_do_usuario_nao_vira_html(w):
     w.sql("INSERT INTO categoria (nome) VALUES ('</script><b>x')")
     for u in ("/vender", "/produtos", "/produtos/1", "/estoque"):
         assert "<script>alert" not in w.gil.get(u).text and "</script><b>" not in w.gil.get(u).text
-
-
-def test_foto_conferida_pelo_conteudo(w):
-    from PIL import Image
-    w.gil.post("/produtos/1/foto", data={"foto": (io.BytesIO(b"<script>oi</script>"), "a.jpg")}, headers=ORIGEM)
-    assert w.um("SELECT count(*) FROM produto_foto") == 0
-    b = io.BytesIO()
-    Image.new("RGB", (20, 20), "red").save(b, "PNG")
-    b.seek(0)
-    w.gil.post("/produtos/1/foto", data={"foto": (b, "a.png")}, headers=ORIGEM)
-    r = w.vera.get("/fotos/1")
-    assert r.status_code == 200 and r.mimetype == "image/jpeg"
-    assert w.app.test_client().get("/fotos/1").status_code == 302

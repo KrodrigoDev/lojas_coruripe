@@ -31,7 +31,7 @@ def buscar(q="", categoria=None, limite=24, pagina=1, com_saldo_de=None, inativo
     q = (q or "").strip()
     return db.todos(f"""
         SELECT p.id, p.codigo, p.nome, p.ativo, p.preco_venda, m.nome marca, c.nome categoria, pai.nome categoria_pai,
-          (SELECT f.id FROM produto_foto f WHERE f.produto_id = p.id ORDER BY f.ordem, f.id LIMIT 1) foto,
+          (SELECT f.id FROM produto_foto f JOIN produto_foto_conteudo fc ON fc.foto_id = f.id WHERE f.produto_id = p.id ORDER BY f.ordem, f.id LIMIT 1) foto,
           (SELECT min({PRECO}) FROM produto_variacao va WHERE va.produto_id = p.id AND va.ativo) preco,
           (SELECT count(*) FROM produto_variacao va WHERE va.produto_id = p.id AND va.ativo) variacoes,
           (SELECT coalesce(sum(s.quantidade),0) FROM estoque_saldo s JOIN produto_variacao va ON va.id = s.variacao_id

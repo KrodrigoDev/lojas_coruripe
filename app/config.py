@@ -35,7 +35,6 @@ def carregar():
         "ATRAS_DO_CLOUDFLARE": _ligado("ATRAS_DO_CLOUDFLARE"),
         "TURNSTILE_SITE_KEY": os.getenv("TURNSTILE_SITE_KEY", "").strip(),
         "TURNSTILE_SECRET": os.getenv("TURNSTILE_SECRET", "").strip(),
-        "PASTA_FOTOS": os.getenv("PASTA_FOTOS", "").strip() or str(RAIZ / "data" / "fotos"),
         "SESSION_COOKIE_NAME": "erp_sessao",
         "SESSION_COOKIE_HTTPONLY": True,
         "SESSION_COOKIE_SAMESITE": "Lax",

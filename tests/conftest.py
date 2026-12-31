@@ -24,13 +24,13 @@ ORIGEM = {"Origin": "http://localhost"}
 
 
 @pytest.fixture
-def app(tmp_path):
+def app():
     e = create_engine(url_do_banco())
     with e.begin() as c:
         c.execute(text("DROP SCHEMA IF EXISTS erp CASCADE"))
     e.dispose()
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True, capture_output=True)
-    a = create_app({"PASTA_FOTOS": str(tmp_path)})
+    a = create_app()
     yield a
     a.extensions["engine"].dispose()
 

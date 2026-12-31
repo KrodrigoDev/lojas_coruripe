@@ -1,0 +1,43 @@
+# Hospedagem no Render: New > Blueprint > escolha o repositório.
+# Atenção: cria um serviço e um banco PAGOS. Confira os planos e preços antes de confirmar.
+# Sistema e banco ficam na mesma região, para as telas não ficarem lentas.
+services:
+  - type: web
+    name: erp-lojas-coruripe
+    runtime: docker
+    plan: starter
+    region: virginia
+    healthCheckPath: /saude
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: erp-lojas-coruripe-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ATRAS_DE_PROXY
+        value: "1"
+      # O Render recebe os acessos pela Cloudflare: é daqui que vem o IP real de quem entra.
+      - key: ATRAS_DO_CLOUDFLARE
+        value: "1"
+      # Só para a primeira subida. A senha é provisória; apague as três depois.
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_SENHA
+        sync: false
+      - key: ADMIN_LOJA
+        sync: false
+      # "Não sou um robô" no login. Vazias, o login funciona sem a caixa.
+      - key: TURNSTILE_SITE_KEY
+        sync: false
+      - key: TURNSTILE_SECRET
+        sync: false
+
+databases:
+  - name: erp-lojas-coruripe-db
+    plan: basic-256mb
+    region: virginia
+    databaseName: erp
+    user: erp_app
+    postgresMajorVersion: "16"
+    ipAllowList: []          # só o sistema acessa o banco; nada vindo da internet

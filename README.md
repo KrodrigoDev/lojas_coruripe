@@ -59,10 +59,21 @@ $env:TEST_DATABASE_URL = "postgresql://erp_app:SENHA@localhost:5432/erp_teste"
 
 Use o `Dockerfile` (porta 8000, checagem em `/saude`). O container aplica as migrações ao subir.
 
-- Volume em `/dados`, para as fotos não se perderem
+- Não precisa de volume: as fotos ficam no banco
 - Variáveis: `DATABASE_URL`, `SECRET_KEY`, `ATRAS_DE_PROXY=1`, `ATRAS_DO_CLOUDFLARE=1`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET`
 - Só na primeira vez: `ADMIN_EMAIL`, `ADMIN_SENHA` e `ADMIN_LOJA`. A senha é provisória; apague as três depois
 - Regras completas em [docs/seguranca.md](docs/seguranca.md)
+
+## Publicar no Render
+
+O `render.yaml` cria o sistema e o banco, na mesma região. **Os dois são pagos:** confira os planos antes de confirmar.
+
+1. Suba esta pasta para um repositório **privado** no GitHub. O `.env` fica de fora, pelo `.gitignore`.
+2. No Render: **New › Blueprint** e escolha o repositório.
+3. Preencha `ADMIN_EMAIL`, `ADMIN_SENHA` (10 ou mais, com letras e números) e `ADMIN_LOJA`. Deixe o Turnstile vazio ou use suas chaves.
+4. Quando subir, entre, troque a senha e apague as três variáveis `ADMIN_`.
+5. Entre de dois lugares diferentes e veja em **Mais › Auditoria** se os IPs aparecem diferentes. Se vier sempre o mesmo,
+   os erros de senha de uma loja podem bloquear as outras: resolva isso antes de usar.
 
 ## Onde fica cada coisa
 

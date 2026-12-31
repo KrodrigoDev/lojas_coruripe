@@ -1,18 +1,13 @@
-import io
 import re
-import uuid
-from pathlib import Path
 
-from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, send_from_directory, url_for
-from PIL import Image, ImageOps, UnidentifiedImageError
+from flask import Blueprint, Response, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
 from .. import db, seguranca
-from ..servicos import catalogo
+from ..servicos import catalogo, fotos
 from ..util import ErroNegocio, ler_data, ler_decimal, ler_email, ler_id, ler_inteiro, ler_texto, so_digitos
 
 bp = Blueprint("produtos", __name__)
 POR_PAGINA = 48
-Image.MAX_IMAGE_PIXELS = 50_000_000
 CEM = ler_decimal("100")
 
 
@@ -57,14 +52,16 @@ def novo():
     unica = len(cores) == len(tams) == 1
     grade = [(c, t, ler_inteiro(f.get(f"qtd_{c or 0}_{t or 0}"), "a quantidade", vazio=0, maximo=99999),
               ler_texto(f.get("ean"), "o código de barras", False, 20) if unica else None) for c in cores for t in tams]
+    foto_nova = _ler_foto()          # antes de gravar: foto ruim não deixa um produto pela metade
     pid = catalogo.criar_produto(dados, grade, ler_decimal(f.get("custo"), "o custo", vazio=ler_decimal("0")),
                                  ler_inteiro(f.get("minimo"), "o mínimo") if f.get("minimo", "").strip() else None)
     if f.get("fornecedor_id"):
         with db.tx():
             db.executar("INSERT INTO produto_fornecedor (produto_id, fornecedor_id, principal) VALUES (:p,:f,true)", p=pid, f=ler_id(f["fornecedor_id"], "o fornecedor"))
     seguranca.auditar("PRODUTO_CRIADO", "produto", pid)
-    if request.files.get("foto"):
-        _salvar_foto(pid)
+    if foto_nova:
+        with db.tx():
+            fotos.trocar(pid, foto_nova)
     flash("Produto cadastrado.", "ok")
     return redirect(url_for("produtos.ver", produto_id=pid))
 
@@ -81,7 +78,7 @@ def _produto(pid):
 def ver(produto_id):
     return render_template(
         "produtos/ver.html", p=_produto(produto_id), variacoes=catalogo.variacoes([produto_id], g.loja["id"], so_ativas=not seguranca.pode("gerente")),
-        fotos=db.todos("SELECT id FROM produto_foto WHERE produto_id = :p ORDER BY ordem, id", p=produto_id),
+        fotos=db.todos("SELECT f.id FROM produto_foto f JOIN produto_foto_conteudo c ON c.foto_id = f.id WHERE f.produto_id = :p ORDER BY f.ordem, f.id", p=produto_id),
         vinculos=db.todos("SELECT pf.*, f.nome FROM produto_fornecedor pf JOIN fornecedor f ON f.id = pf.fornecedor_id WHERE pf.produto_id = :p ORDER BY pf.principal DESC, f.nome", p=produto_id),
         custos=catalogo.historia_do_custo(produto_id) if seguranca.pode("gerente") else [], **_opcoes())
 
@@ -151,40 +148,31 @@ def editar_variacao(variacao_id):
     return redirect(url_for("produtos.ver", produto_id=pid))
 
 
-def _salvar_foto(pid):
-    """Confere pelo conteúdo e grava de novo em JPEG: nada do arquivo original sobra."""
-    try:
-        img = ImageOps.exif_transpose(Image.open(io.BytesIO(request.files["foto"].read()), formats=["JPEG", "PNG", "WEBP"])).convert("RGB")
-        img.thumbnail((1000, 1000))
-    except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError):
-        raise ErroNegocio("Use uma foto JPG, PNG ou WebP.") from None
-    pasta = Path(current_app.config["PASTA_FOTOS"])
-    pasta.mkdir(parents=True, exist_ok=True)
-    nome = f"{uuid.uuid4().hex}.jpg"
-    img.save(pasta / nome, "JPEG", quality=82)
-    with db.tx():
-        ordem = db.valor("SELECT coalesce(min(ordem),1) - 1 FROM produto_foto WHERE produto_id = :p", p=pid)
-        db.executar("INSERT INTO produto_foto (produto_id, arquivo, ordem) VALUES (:p,:a,:o)", p=pid, a=nome, o=ordem)
+def _ler_foto():
+    arquivo = request.files.get("foto")
+    return fotos.preparar(arquivo.read()) if arquivo else None
 
 
 @bp.post("/produtos/<int:produto_id>/foto")
 def enviar_foto(produto_id):
     _produto(produto_id)
-    if not request.files.get("foto"):
+    foto_nova = _ler_foto()
+    if not foto_nova:
         raise ErroNegocio("Escolha uma foto.")
-    _salvar_foto(produto_id)
+    with db.tx():
+        fotos.trocar(produto_id, foto_nova)
     flash("Foto salva.", "ok")
     return redirect(url_for("produtos.ver", produto_id=produto_id))
 
 
-@bp.get("/fotos/<int:foto_id>")
-def foto(foto_id):
-    arquivo = db.valor("SELECT arquivo FROM produto_foto WHERE id = :f", f=foto_id)
-    if not arquivo:
+@bp.get("/fotos/<int:foto_id>", defaults={"mini": 0})
+@bp.get("/fotos/<int:foto_id>/<int:mini>")
+def foto(foto_id, mini):
+    conteudo = fotos.ler(foto_id, mini == 1)
+    if not conteudo:
         abort(404)
-    r = send_from_directory(current_app.config["PASTA_FOTOS"], arquivo)
-    r.headers["Cache-Control"] = "private, max-age=604800"
-    return r
+    # Foto trocada ganha outro número: o aparelho pode guardar esta sem medo de ficar velha.
+    return Response(conteudo, mimetype=fotos.TIPO, headers={"Cache-Control": "private, max-age=2592000, immutable"})
 
 
 def _ler_hex(texto):

@@ -12,7 +12,7 @@ Segue o padrão usado nos outros sistemas, adaptado para a loja. Quem protege é
 - **Preço e custo** vêm sempre do banco, nunca do tablet.
 - **Origem**: gravação só é aceita quando vem do próprio sistema.
 - **Cabeçalhos**: CSP sem `unsafe-inline`; fontes, ícones e scripts são do próprio sistema. Câmera bloqueada.
-- **Fotos** conferidas pelo conteúdo, regravadas em JPEG e servidas só para quem está logado.
+- **Fotos** conferidas pelo conteúdo, regravadas em WebP, sem os dados do arquivo original, e servidas só para quem está logado.
 - **Planilhas** com proteção contra fórmula.
 - **Auditoria** só de inserção: logins, recusas, descontos, cancelamentos, ajustes, caixa, preços, usuários e exportações.
 - **Cartão**: o sistema guarda só a forma, o valor e as parcelas.
@@ -25,7 +25,7 @@ Segue o padrão usado nos outros sistemas, adaptado para a loja. Quem protege é
 - [ ] `ATRAS_DE_PROXY=1` e `ATRAS_DO_CLOUDFLARE=1`. **Só ligue a segunda atrás da Cloudflare**: fora dela o cabeçalho pode ser forjado
 - [ ] Turnstile com as duas variáveis preenchidas
 - [ ] `ALERTA_EMAIL` e `SMTP_*`, para receber aviso de login bloqueado
-- [ ] Backup diário do banco e da pasta de fotos, para fora do servidor, com teste de restauração
+- [ ] Backup diário do banco (as fotos estão nele), para fora do servidor, com teste de restauração
 
 ## Incidente
 
