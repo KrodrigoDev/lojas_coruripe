@@ -63,7 +63,10 @@ def test_comissao_e_devolucao_nos_relatorios(w):
         assert relatorios.comissao(**f)[0]["comissao"] == 5                 # 5% de 100, a outra peça voltou
         r = relatorios.resumo(**f)
         assert (r["faturamento"], r["liquido"], r["lucro"]) == (200, 100, 50)
-        assert relatorios.produtos(**f)[0]["pecas"] == 1
+        x = relatorios.produtos(**f)[0]
+        assert (x["pecas"], x["total"], x["custo"], x["lucro"], x["sem_custo"]) == (1, 100, 50, 50, False)
+    tela = w.gil.get("/relatorios?aba=produtos").text + w.gil.get("/relatorios/produtos").text
+    assert "Custo das peças" in tela and "Sem custo cadastrado" not in tela
 
 
 def test_todas_as_telas_abrem(w):

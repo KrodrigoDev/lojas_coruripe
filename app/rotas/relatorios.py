@@ -7,7 +7,7 @@ from ..util import hoje, ler_periodo, planilha
 bp = Blueprint("relatorios", __name__, url_prefix="/relatorios")
 ABAS = {"resumo": "Resumo", "receitas": "Receitas e despesas", "produtos": "Produtos vendidos", "estoque": "Estoque parado", "meios": "Meios de pagamento",
         "comissao": "Comissão", "horas": "Horário de pico", "clientes": "Clientes"}
-EXPORTA = {"produtos": (["Código", "Produto", "Peças", "Total", "Lucro bruto"], ["codigo", "nome", "pecas", "total", "lucro"]),
+EXPORTA = {"produtos": (["Código", "Produto", "Peças", "Total vendido", "Custo das peças", "Lucro bruto"], ["codigo", "nome", "pecas", "total", "custo", "lucro"]),
            "meios": (["Meio", "Vezes", "Total", "Taxas"], ["nome", "vezes", "total", "taxas"]),
            "comissao": (["Vendedor", "Vendas", "Total", "Comissão"], ["nome", "vendas", "total", "comissao"]),
            "clientes": (["Cliente", "Vendas", "Total"], ["nome", "vendas", "total"])}

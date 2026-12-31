@@ -55,8 +55,9 @@ def horas(**p):
 
 
 def produtos(**p):
-    """Peças vendidas no período, já sem as que foram devolvidas."""
-    return db.todos(f"""SELECT p.codigo, p.nome, sum(q.q) pecas, round(sum(q.valor),2) total, round(sum(q.valor - q.q * q.custo),2) lucro
+    """Peças vendidas no período, já sem as que foram devolvidas. O custo é o do dia da venda; lucro = total - custo."""
+    return db.todos(f"""SELECT p.codigo, p.nome, sum(q.q) pecas, round(sum(q.valor),2) total, round(sum(q.q * q.custo),2) custo,
+          round(sum(q.valor),2) - round(sum(q.q * q.custo),2) lucro, bool_or(q.q > 0 AND q.custo = 0) sem_custo
         FROM (SELECT i.variacao_id, i.quantidade - {DEVOLVIDO} q, i.custo_unitario custo,
                      {LIQUIDO} * (i.quantidade - {DEVOLVIDO}) / i.quantidade valor
               FROM venda v JOIN venda_item i ON i.venda_id = v.id WHERE {PECA} AND {DIA} BETWEEN :de AND :ate) q

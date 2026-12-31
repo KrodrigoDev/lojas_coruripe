@@ -186,6 +186,7 @@ TOPICOS = [
      "passos": ["Escolha o período no alto da tela.",
                 "**Faturamento** é tudo o que foi vendido. **Ticket médio** é quanto cada venda deu, em média.",
                 "**Lucro bruto** é a venda menos o custo das peças. Aluguel, salários e taxas não entram nele.",
+                "Em **Produtos vendidos** você vê o total vendido, o custo e o lucro de cada produto, com a soma no fim.",
                 "Em **Receitas e despesas** você vê o que entrou e o que saiu de verdade.",
                 "Use **Baixar planilha** para abrir no Excel."],
      "dicas": ["Lucro alto demais costuma ser produto sem preço de custo: confira o cadastro.",
