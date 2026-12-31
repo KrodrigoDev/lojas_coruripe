@@ -1,0 +1,5 @@
+{% extends 'base.html' %}
+{% block titulo %}Compras{% endblock %}
+{% block voltar %}<a class="volta" href="{{ url_for('vendas.mais') }}" aria-label="Voltar">{{ m.ic('voltar') }}</a>{% endblock %}
+{% block acoes %}<a class="btn azul" href="{{ url_for('compras.nova') }}">{{ m.ic('soma') }}Dar entrada</a>{% endblock %}
+{% block conteudo %}{% if linhas %}<table class="lista"><thead><tr><th>Fornecedor</th><th>Data</th><th></th><th class="num">Peças</th><th class="num">Total</th></tr></thead><tbody>{% for c in linhas %}<tr class="toca"><td><a class="linha" href="{{ url_for('compras.ver', compra_id=c.id) }}">{{ c.fornecedor }}</a>{% if c.nota %}<div class="p suave">Nota {{ c.nota }}</div>{% endif %}</td><td>{{ c.criado_em|dia }}</td><td>{{ m.situacao(c.situacao) }}</td><td class="num">{{ c.pecas }}</td><td class="num forte">{{ c.total|brl }}</td></tr>{% endfor %}</tbody></table>{% else %}{% call m.vazio('compra', 'Quando chegar mercadoria, dê entrada aqui: o estoque e o custo são atualizados.') %}{% endcall %}{% endif %}{% endblock %}

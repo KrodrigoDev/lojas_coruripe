@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block titulo %}Vendas{% endblock %}
+{% block acoes %}<a class="btn azul" href="{{ url_for('vendas.nova', tipo=aba) }}">{{ m.ic('soma') }}{{ {'venda':'Nova venda','pedido':'Novo pedido','orcamento':'Novo orçamento'}[aba] }}</a>{% endblock %}
+{% block conteudo %}
+<nav class="abas">{% for k, t in (('venda','Vendas'),('pedido','Pedidos'),('orcamento','Orçamentos')) %}<a href="{{ url_for('vendas.lista', aba=k) }}"{{ ' aria-current="page"'|safe if aba == k }}>{{ t }}</a>{% endfor %}</nav>
+{{ m.periodo(p, de, ate) }}
+<form class="filtros"><input type="hidden" name="aba" value="{{ aba }}"><input type="hidden" name="p" value="{{ p }}"><input type="hidden" name="de" value="{{ de }}"><input type="hidden" name="ate" value="{{ ate }}"><div class="busca"><input class="entrada" type="search" name="q" value="{{ q }}" placeholder="Número ou cliente" aria-label="Buscar venda"><button class="btn">{{ m.ic('buscar') }}Buscar</button></div>
+{% if pode('gerente') %}<a class="btn limpo" href="{{ url_for('vendas.lista', aba=aba, p=p, de=de, ate=ate, q=q, exportar=1) }}">{{ m.ic('baixar') }}Baixar planilha</a>{% endif %}</form>
+{% if linhas %}<table class="lista"><thead><tr><th>Número</th><th>Quando</th><th>Cliente</th><th>{{ 'Pagamento' if aba == 'venda' else 'Validade' if aba == 'orcamento' else 'Entrega' }}</th><th></th><th class="num">Total</th></tr></thead><tbody>
+{% for v in linhas %}<tr class="toca"><td><a class="linha" href="{{ url_for('vendas.ver', venda_id=v.id) }}">{{ v.numero }}</a></td><td>{{ v.criado_em|dh }}</td><td>{{ v.cliente }}<div class="p suave">{{ v.pecas }} peça{{ 's' if v.pecas != 1 }} · {{ v.vendedor }}</div></td><td>{% if aba == 'venda' %}{{ v.pagamento or '-' }}{% elif aba == 'orcamento' %}{{ v.validade|dia }}{% else %}{{ m.entrega(v.entrega) if v.entrega else 'Retira na loja' }}{% endif %}</td><td>{% if aba != 'venda' or v.situacao == 'cancelada' %}{{ m.situacao(v.situacao, v.tipo) }}{% elif v.entrega and v.entrega != 'entregue' %}<span class="selo aviso">{{ m.entrega(v.entrega) }}</span>{% endif %}</td><td class="num forte">{{ v.total|brl }}</td></tr>{% endfor %}
+</tbody></table>{{ m.paginas(pagina, tem_mais) }}{% else %}{% call m.vazio('vendas', 'Nada neste período.') %}{% endcall %}{% endif %}
+{% endblock %}

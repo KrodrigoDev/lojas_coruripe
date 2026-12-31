@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% import 'produtos/_campos.html' as c with context %}
+{% block titulo %}Cadastrar produto{% endblock %}
+{% block voltar %}<a class="volta" href="{{ url_for('produtos.lista') }}" aria-label="Voltar">{{ m.ic('voltar') }}</a>{% endblock %}
+{% block conteudo %}
+<form method="post" enctype="multipart/form-data" class="form largo">
+{{ m.campo('nome', 'Nome', '', 'text', '', True, 'maxlength="120" placeholder="Exemplo: Camisa polo básica"') }}
+<div class="dupla">{{ m.dinheiro('preco_venda', 'Preço de venda', none, '', True) }}{{ m.dinheiro('custo', 'Preço de custo') }}</div>
+<div class="dupla">{{ c.categoria(categorias, none) }}</div><div class="dupla">{{ c.marca(marcas, none) }}{{ m.opcoes('fornecedor_id', 'Fornecedor', fornecedores, none, 'Sem fornecedor') }}</div>
+<fieldset><legend>Cores</legend><div class="chips" id="cores">{% for x in cores %}<label class="chip"><input type="checkbox" name="cor" value="{{ x.id }}" data-nome="{{ x.nome }}"><svg class="cor" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="{{ x.hex or 'none' }}"/></svg>{{ x.nome }}</label>{% endfor %}</div><button class="btn limpo" type="button" data-criar="cor" data-alvo="#cores">{{ m.ic('soma') }}Outra cor</button></fieldset>
+<fieldset><legend>Tamanhos</legend>{% for grade in tamanhos|map(attribute='grade')|unique %}<div class="chips">{% for t in tamanhos if t.grade == grade %}<label class="chip"><input type="checkbox" name="tamanho" value="{{ t.id }}" data-nome="{{ t.nome }}{{ ' inf.' if t.grade == 'Infantil' }}">{{ t.nome }}</label>{% endfor %}{% if grade != "Único" %}<span class="p suave marca">{{ grade }}</span>{% endif %}</div><p class="p">&nbsp;</p>{% endfor %}</fieldset>
+<fieldset><legend>Quantas peças há de cada?</legend><p class="p suave">Deixe em branco o que não tem. Isso não conta como acabou.</p><div id="matriz"></div></fieldset>
+<div id="ean">{{ m.campo('ean', 'Código de barras do fabricante', '', 'text', 'Use o leitor ou digite. Vazio, a etiqueta da loja é usada.', False, 'maxlength="20"') }}</div>
+<div class="dupla">{{ m.campo('minimo', 'Avisar quando restarem', '', 'text', 'Vale para cada cor e tamanho.', False, 'inputmode="numeric"') }}</div>
+<div class="dupla">{{ m.campo('codigo', 'Código', '', 'text', 'Vazio, o sistema cria.', False, 'maxlength="30"') }}<label class="campo"><span>Foto</span><input type="file" name="foto" accept="image/jpeg,image/png,image/webp"></label></div>
+{{ c.extras(none) }}
+<div class="acoes"><button class="btn azul grande">Salvar produto</button><a class="btn limpo" href="{{ url_for('produtos.lista') }}">Voltar</a></div></form>{% endblock %}

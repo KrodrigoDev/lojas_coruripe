@@ -1,0 +1,5 @@
+{% extends 'base.html' %}
+{% block titulo %}Clientes{% endblock %}
+{% block acoes %}<a class="btn azul" href="{{ url_for('clientes.novo') }}">{{ m.ic('soma') }}Cadastrar cliente</a>{% endblock %}
+{% block conteudo %}<form class="filtros"><div class="busca"><input class="entrada" type="search" name="q" value="{{ q }}" placeholder="Nome, celular ou CPF" aria-label="Buscar cliente"><button class="btn">{{ m.ic('buscar') }}Buscar</button></div></form>
+{% if linhas %}<table class="lista"><thead><tr><th>Nome</th><th>Celular</th><th class="num">Vale-troca</th></tr></thead><tbody>{% for c in linhas %}<tr class="toca"><td><a class="linha" href="{{ url_for('clientes.ver', cliente_id=c.id) }}">{{ c.nome }}</a></td><td>{{ c.celular or '-' }}</td><td class="num">{{ c.vale|brl if c.vale else '-' }}</td></tr>{% endfor %}</tbody></table>{{ m.paginas(pagina, tem_mais) }}{% else %}{% call m.vazio('clientes', 'Nenhum cliente encontrado.') %}{% endcall %}{% endif %}{% endblock %}

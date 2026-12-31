@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block titulo %}Trocar senha{% endblock %}
+{% block corpo %}
+<main class="porta"><div class="caixa"><h1>Trocar senha</h1><p class="suave">{{ 'Esta senha é provisória. Escolha a sua para continuar.' if obrigatoria else 'Os outros aparelhos em que você entrou serão desconectados.' }}</p>
+{% include '_recados.html' %}
+<form method="post" class="form">
+{{ m.campo('atual', 'Senha atual', '', 'password', '', True, 'autocomplete="current-password"') }}
+{{ m.campo('nova', 'Senha nova', '', 'password', 'Pelo menos 10 caracteres, com letras e números.', True, 'autocomplete="new-password" minlength="10"') }}
+{{ m.campo('repetir', 'Repita a senha nova', '', 'password', '', True, 'autocomplete="new-password" minlength="10"') }}
+<button class="btn azul grande">Trocar senha</button>{% if not obrigatoria %}<a class="btn limpo" href="{{ url_for('vendas.mais') }}">Voltar</a>{% endif %}</form></div></main>
+{% endblock %}

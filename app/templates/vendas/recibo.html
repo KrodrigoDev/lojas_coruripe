@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% set tipos = {'venda':'Recibo de venda','pedido':'Pedido','orcamento':'Orçamento'} %}
+{% block titulo %}{{ tipos[v.tipo] }} {{ v.numero }}{% endblock %}
+{% set usuario_menu = 0 %}
+{% block corpo %}
+<main class="papel"><p class="nao-imprime"><button class="btn azul largo" type="button" data-imprimir>{{ m.ic('imprimir') }}Imprimir ou salvar em PDF</button></p>
+<h1>{{ v.loja_nome }}</h1><p class="centro">{% if v.cnpj %}CNPJ {{ v.cnpj[:2] }}.{{ v.cnpj[2:5] }}.{{ v.cnpj[5:8] }}/{{ v.cnpj[8:12] }}-{{ v.cnpj[12:] }}<br>{% endif %}{% if v.loja_endereco %}{{ v.loja_endereco }}<br>{% endif %}{{ v.loja_telefone or '' }}</p><hr>
+<p class="centro forte">{{ tipos[v.tipo] }} nº {{ v.numero }}</p><p class="centro">{{ (v.concluida_em if v.tipo == 'venda' else v.criado_em)|dh }}</p>{% if v.situacao == 'cancelada' %}<p class="centro forte">CANCELADO</p>{% endif %}<hr>
+<table>{% for i in v.itens %}<tr><td>{{ i.quantidade }}x {{ i.descricao }}{% if i.desconto %}<br>desconto {{ i.desconto|brl }}{% endif %}</td><td class="num">{{ i.total|brl }}</td></tr>{% endfor %}</table><hr>
+<table>{% if v.desconto or v.taxa_entrega %}<tr><td>Subtotal</td><td class="num">{{ v.subtotal|brl }}</td></tr>{% endif %}{% if v.desconto %}<tr><td>Desconto</td><td class="num">- {{ v.desconto|brl }}</td></tr>{% endif %}{% if v.taxa_entrega %}<tr><td>Entrega</td><td class="num">{{ v.taxa_entrega|brl }}</td></tr>{% endif %}<tr class="forte"><td>Total</td><td class="num">{{ v.total|brl }}</td></tr>
+{% for x in v.pagamentos %}<tr><td>{{ x.nome }}{% if x.parcelas > 1 %} em {{ x.parcelas }}x{% endif %}</td><td class="num">{{ x.recebido|brl }}</td></tr>{% if x.troco %}<tr><td>Troco</td><td class="num">{{ x.troco|brl }}</td></tr>{% endif %}{% endfor %}</table>
+{% if v.parcelas %}<hr><table>{% for x in v.parcelas %}<tr><td>{{ x.parcela }}ª parcela, {{ x.vencimento|dia }}</td><td class="num">{{ x.valor|brl }}</td></tr>{% endfor %}</table>{% endif %}<hr>
+{% if v.cliente %}<p>Cliente: {{ v.cliente }}</p>{% endif %}<p>Vendedor: {{ v.vendedor }}</p>{% if v.entrega %}<p>Entregar em: {{ v.entrega.endereco }}</p>{% endif %}{% if v.validade %}<p>Válido até {{ v.validade|dia }}</p>{% endif %}<hr><p class="centro">{{ 'Obrigado pela compra!' if v.tipo == 'venda' else 'Obrigado pela preferência!' }}<br>Sem valor fiscal.</p></main>
+{% endblock %}

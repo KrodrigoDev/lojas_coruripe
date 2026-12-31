@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block titulo %}Mais{% endblock %}
+{% block acoes %}<div class="quem"><b>{{ g.usuario.nome }}</b><br>{{ g.loja.nome }}</div>{% endblock %}
+{% macro link(rota, icone, nome) %}<a href="{{ url_for(rota, **kwargs) }}">{{ m.ic(icone) }}{{ nome }}</a>{% endmacro %}
+{% block conteudo %}
+<h2>Atendimento</h2><div class="menu">{{ link('vendas.nova', 'vender', 'Novo pedido', tipo='pedido') }}{{ link('vendas.nova', 'nota', 'Novo orçamento', tipo='orcamento') }}{{ link('vendas.trocas', 'troca', 'Trocas e devoluções') }}{{ link('clientes.lista', 'clientes', 'Clientes') }}{{ link('caixa.inicio', 'caixa', 'Caixa') }}{{ link('clientes.crediario', 'carteira', 'Crediário a receber') }}</div>
+{% if pode('gerente') %}<h2>Gestão</h2><div class="menu">{{ link('relatorios.ver', 'relatorios', 'Relatórios') }}{{ link('compras.lista', 'compra', 'Compras') }}{{ link('estoque.transferencias', 'caminhao', 'Transferências') }}{{ link('financeiro.contas', 'conta', 'Contas a pagar') }}{{ link('produtos.cadastros', 'cadastros', 'Fornecedores e listas') }}</div>{% endif %}
+{% if pode('admin') %}<h2>Administração</h2><div class="menu">{{ link('admin.usuarios', 'usuarios', 'Usuários') }}{{ link('admin.lojas', 'loja', 'Lojas e caixas') }}{{ link('admin.formas', 'cartao', 'Formas de pagamento') }}{{ link('admin.auditoria', 'escudo', 'Auditoria') }}</div>{% endif %}
+<h2>Ajuda</h2><div class="menu">{{ link('ajuda.inicio', 'aprender', 'Como usar o sistema', _anchor='tutoriais') }}{{ link('ajuda.inicio', 'dica', 'Dicas', _anchor='dicas') }}{{ link('ajuda.inicio', 'ajuda', 'Dúvidas comuns', _anchor='duvidas') }}</div>
+<h2>Sua conta</h2><div class="menu">{% if g.lojas|length > 1 %}{{ link('acesso.escolher_loja', 'loja', 'Trocar de loja') }}{% endif %}{{ link('acesso.trocar_senha', 'cadeado', 'Trocar senha') }}<form method="post" action="{{ url_for('acesso.sair') }}"><button>{{ m.ic('sair') }}Sair</button></form></div>
+{% endblock %}

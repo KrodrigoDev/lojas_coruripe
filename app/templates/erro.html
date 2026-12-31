@@ -1,0 +1,3 @@
+{% extends 'base.html' %}
+{% block titulo %}{{ 'Sem acesso' if codigo == 403 else 'Não encontrado' if codigo == 404 else 'Algo deu errado' }}{% endblock %}
+{% block conteudo %}{% call m.vazio('aviso', frase) %}<a class="btn azul" href="/">Voltar ao início</a>{% endcall %}{% endblock %}

@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block titulo %}Criar senha{% endblock %}
+{% block corpo %}
+<main class="porta"><div class="caixa"><h1>Olá, {{ t.nome.split(' ')[0] }}</h1><p class="suave">Crie a senha para entrar com {{ t.email }}.</p>
+{% include '_recados.html' %}
+<form method="post" class="form"><input type="hidden" autocomplete="username" value="{{ t.email }}">
+{{ m.campo('nova', 'Senha nova', '', 'password', 'Pelo menos 10 caracteres, com letras e números.', True, 'autocomplete="new-password" minlength="10"') }}
+{{ m.campo('repetir', 'Repita a senha', '', 'password', '', True, 'autocomplete="new-password" minlength="10"') }}
+<button class="btn azul grande">Criar senha</button></form></div></main>
+{% endblock %}

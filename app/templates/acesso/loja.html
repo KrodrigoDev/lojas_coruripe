@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block titulo %}Escolher loja{% endblock %}
+{% block corpo %}
+<main class="porta"><div class="caixa"><h1>Em qual loja você está?</h1><p class="suave">Estoque, caixa e vendas são de cada loja.</p>
+{% include '_recados.html' %}
+<div class="form">{% for l in g.lojas %}<form method="post"><input type="hidden" name="loja_id" value="{{ l.id }}"><button class="btn largo grande">{{ m.ic('loja') }}{{ l.nome }}</button></form>
+{% else %}<p>{% if pode('admin') %}Cadastre a primeira loja para começar.{% else %}Nenhuma loja liberada para você. Fale com o administrador.{% endif %}</p>{% if pode('admin') %}<a class="btn azul" href="{{ url_for('admin.lojas') }}">Cadastrar loja</a>{% endif %}{% endfor %}
+<form method="post" action="{{ url_for('acesso.sair') }}"><button class="btn limpo">Sair</button></form></div></div></main>
+{% endblock %}

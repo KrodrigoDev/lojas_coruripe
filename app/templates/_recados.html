@@ -1,0 +1,2 @@
+{% import '_m.html' as m %}
+{% for tipo, texto in get_flashed_messages(with_categories=true) %}<p class="recado {{ tipo }}" role="{{ 'alert' if tipo == 'erro' else 'status' }}">{{ m.ic(tipo) }}{{ texto }}</p>{% endfor %}

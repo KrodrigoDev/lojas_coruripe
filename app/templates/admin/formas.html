@@ -1,0 +1,4 @@
+{% extends 'base.html' %}
+{% block titulo %}Formas de pagamento{% endblock %}
+{% block voltar %}<a class="volta" href="{{ url_for('vendas.mais') }}" aria-label="Voltar">{{ m.ic('voltar') }}</a>{% endblock %}
+{% block conteudo %}<p class="suave">Só as ativas aparecem na venda. O crediário também depende do limite de cada cliente.</p><p>&nbsp;</p>{% for f in formas %}<form method="post" class="bloco" action="{{ url_for('admin.salvar_forma', fid=f.id) }}"><div class="dupla"><label class="marca"><input type="checkbox" name="ativa" value="1"{{ ' checked' if f.ativa }}><b>{{ f.nome }}</b></label>{% if f.tipo in ('credito', 'crediario') %}{{ m.campo('max_parcelas', 'Parcelas, no máximo', f.max_parcelas, 'number', '', False, 'min="1" max="24"') }}{% endif %}{% if f.tipo in ('credito', 'debito', 'pix') %}{{ m.dinheiro('taxa_pct', 'Taxa em %', f.taxa_pct) }}{% endif %}<button class="btn">Salvar</button></div></form>{% endfor %}{% endblock %}

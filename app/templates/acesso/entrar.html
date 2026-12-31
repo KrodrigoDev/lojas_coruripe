@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block titulo %}Entrar{% endblock %}
+{% block corpo %}
+<main class="porta"><div class="caixa"><h1>Lojas Coruripe</h1><p class="suave">Entre para começar a vender.</p>
+{% include '_recados.html' %}
+<form method="post" class="form"><input type="hidden" name="proximo" value="{{ proximo }}">
+{{ m.campo('email', 'E-mail', email, 'email', '', True, 'autocomplete="username"') }}
+{{ m.campo('senha', 'Senha', '', 'password', '', True, 'autocomplete="current-password"') }}
+{% if turnstile %}<div class="cf-turnstile" data-sitekey="{{ turnstile }}" data-language="pt-br"></div>{% endif %}
+<button class="btn azul grande">Entrar</button><p class="p suave">Esqueceu a senha? Peça um link novo ao administrador.</p></form></div></main>
+{% endblock %}
+{% block scripts %}{% if turnstile %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}{% endblock %}

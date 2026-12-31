@@ -1,0 +1,4 @@
+{% extends 'base.html' %}
+{% block titulo %}Etiquetas{% endblock %}
+{% set usuario_menu = 0 %}
+{% block corpo %}<main><p class="nao-imprime tela"><button class="btn azul" type="button" data-imprimir>{{ m.ic('imprimir') }}Imprimir {{ pecas|length }} etiqueta{{ 's' if pecas|length != 1 }}</button> <a class="btn" href="{{ url_for('produtos.ver', produto_id=p.id) }}">Voltar</a></p><div class="etiquetas">{% for v in pecas %}{% set larg, barras_ = barras(v.sku) %}<div class="etiqueta"><span>{{ v.rotulo }}</span><b>{{ v.preco|brl }}</b><svg viewBox="0 0 {{ larg }} 30" preserveAspectRatio="none" role="img" aria-label="{{ v.sku }}">{% for x, l in barras_ %}<rect x="{{ x }}" width="{{ l }}" height="30"/>{% endfor %}</svg><span>{{ v.sku }}</span></div>{% endfor %}</div></main>{% endblock %}

@@ -1,0 +1,6 @@
+{% extends 'base.html' %}
+{% block titulo %}Trocas e devoluções{% endblock %}
+{% block voltar %}<a class="volta" href="{{ url_for('vendas.mais') }}" aria-label="Voltar">{{ m.ic('voltar') }}</a>{% endblock %}
+{% block acoes %}<a class="btn azul" href="{{ url_for('vendas.lista', p='30') }}">Achar a venda</a>{% endblock %}
+{% block conteudo %}<p class="suave">Para trocar uma peça, abra a venda original e toque em Trocar ou devolver.</p><p>&nbsp;</p>
+{% if linhas %}<table class="lista"><thead><tr><th>Número</th><th>Quando</th><th>Cliente</th><th>Venda</th><th>Destino</th><th class="num">Valor</th></tr></thead><tbody>{% for d in linhas %}<tr class="toca"><td>{{ d.numero }}</td><td>{{ d.criado_em|dh }}</td><td>{{ d.cliente }}<div class="p suave">{{ d.motivo }}</div></td><td><a class="linha" href="{{ url_for('vendas.ver', venda_id=d.venda_id) }}">Venda {{ d.venda_numero }}</a></td><td>{{ 'Vale-troca' if d.destino == 'credito_loja' else 'Reembolso' }}</td><td class="num forte">{{ d.valor|brl }}</td></tr>{% endfor %}</tbody></table>{% else %}{% call m.vazio('troca', 'Nenhuma troca ainda.') %}{% endcall %}{% endif %}{% endblock %}
