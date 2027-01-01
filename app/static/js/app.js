@@ -88,6 +88,8 @@ document.addEventListener("click", (ev) => {
 if (location.hash === "#promocao" && $("#editar")) {
   $("#editar").showModal(); const mais = $("#editar details"); mais.open = true; $("[name=preco_promocional]", mais).focus();
 }
+/* O captcha precisa de 300 px; em tela muito estreita usa o modelo compacto. Roda antes do script da Cloudflare. */
+{ const c = $(".cf-turnstile"); if (c && c.clientWidth < 300) c.dataset.size = "compact"; }
 /* Copia a chave Pix. Sem HTTPS o navegador não deixa: o campo fica selecionado para copiar à mão. */
 async function copiar(b) {
   const campo = $("input", b.parentElement), nome = b.textContent;

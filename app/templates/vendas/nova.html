@@ -3,10 +3,10 @@
 {% block titulo %}{{ nomes[tipo] }}{% endblock %}
 {% block corpo %}
 <main class="pdv">
-<header class="cabeca"><h1>{{ nomes[tipo] }}</h1><div class="busca"><input class="entrada" id="busca" type="search" placeholder="Nome, código ou leitor de barras" aria-label="Buscar produto" autocomplete="off" enterkeyhint="search"><button class="btn" id="ver-produtos" type="button">Ver produtos</button></div>{% include "_recados.html" %}</header>
+<header class="cabeca"><button class="volta" id="voltar" type="button" aria-label="Voltar para as peças" hidden>{{ m.ic('voltar') }}</button><h1 id="titulo">{{ nomes[tipo] }}</h1><div class="busca"><input class="entrada" id="busca" type="search" placeholder="Nome, código ou leitor de barras" aria-label="Buscar produto" autocomplete="off" enterkeyhint="search"><button class="btn" id="ver-produtos" type="button">Ver produtos</button></div>{% include "_recados.html" %}</header>
 <section class="meio" id="meio" aria-label="Peças"></section>
 <aside class="lado" id="lado" aria-label="Dados da venda"></aside>
-<footer class="rodape"><button class="btn azul grande" id="concluir" type="button" disabled>Concluir venda</button><button class="btn limpo" id="limpar" type="button" hidden>{{ 'Voltar' if dados.origem else 'Limpar' }}</button><p class="recado erro" id="recado" role="alert" hidden></p><div class="total"><span class="suave p">Total</span><br><strong id="total">R$ 0,00</strong></div></footer>
+<footer class="rodape"><button class="btn azul grande" id="concluir" type="button" disabled>Concluir venda</button><button class="btn limpo" id="limpar" type="button" hidden>{{ 'Voltar' if dados.origem else 'Limpar' }}</button><p class="recado erro" id="recado" role="alert" hidden></p><div class="total"><span class="suave p" id="rotulo-total">Total</span><br><strong id="total">R$ 0,00</strong></div></footer>
 </main>
 {% call m.janela('sem-caixa', 'O caixa está fechado') %}<p>Abra o caixa para concluir a venda. As peças que você já escolheu ficam guardadas.</p><p>&nbsp;</p><a class="btn azul" href="{{ url_for('caixa.inicio') }}">Abrir o caixa</a>{% endcall %}
 <script type="application/json" id="dados">{{ dados|tojson }}</script>

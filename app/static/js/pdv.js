@@ -5,7 +5,7 @@
   const guarda = `erp-venda-${D.loja}-${D.usuario}-${D.tipo}`;
   const VERBO = { venda: "Concluir venda", pedido: "Salvar pedido", orcamento: "Salvar orçamento" }[D.tipo];
   const nova = () => ({ chave: novoId(), itens: [], desconto: 0, cliente: null, vendedor_id: D.usuario, entrega: null, validade: "", observacao: "", pagamentos: [], origem_id: null });
-  let v = nova(), categoria = "", vendo = true, ultimos = [];
+  let v = nova(), categoria = "", vendo = true, revisando = false, ultimos = [];
 
   const paraItem = (i) => ({ id: i.variacao_id, loja: i.loja, loja_nome: i.loja_nome, outras: i.outras, rotulo: i.rotulo, sku: i.sku, q: i.quantidade, preco: cent(i.preco), desc: cent(i.desconto), obs: i.observacao, disp: i.disponivel });
   if (O) Object.assign(v, { origem_id: O.id, itens: O.itens.map(paraItem), desconto: cent(O.desconto), cliente: O.cliente, vendedor_id: O.vendedor_id, observacao: O.observacao, entrega: O.entrega && { ...O.entrega, taxa: cent(O.entrega.taxa) } });
@@ -259,17 +259,31 @@
     d.addEventListener("close", novo);
   }
 
+  /* No celular a venda tem duas etapas: primeiro as peças, depois cliente, desconto, entrega e vendedor.
+     A revisão entra no histórico para o botão de voltar do aparelho levar às peças, e não para fora da venda. */
+  const celular = matchMedia("(max-width: 620px), (max-width: 900px) and (max-height: 520px)"), titulo = $("#titulo").textContent;
+  function revisar(sim) { revisando = sim; aviso(); desenhar(); if (sim) { $("#lado").scrollTop = 0; $("#voltar").focus({ preventScroll: true }); } }
+  $("#voltar").addEventListener("click", () => history.back());
+  window.addEventListener("popstate", () => { if (revisando) { $$("dialog[open]").forEach((d) => d.close()); revisar(false); } });
+  celular.addEventListener("change", () => { if (revisando) history.back(); else desenhar(); });
+
   $("#concluir").addEventListener("click", () => {
     aviso();
-    if (D.tipo === "orcamento" && !v.cliente) return escolherCliente();
     if (D.tipo === "venda" && !D.caixas.length) return $("#sem-caixa").showModal();
+    if (celular.matches && !revisando) { history.pushState({ revisar: 1 }, ""); return revisar(true); }
+    if (D.tipo === "orcamento" && !v.cliente) return escolherCliente();
     if (D.tipo === "venda") pagar(); else enviar();
   });
   $("#limpar").addEventListener("click", () => { if (O) return location.assign(`/vendas/${O.id}`); v = nova(); vendo = true; aviso(); desenhar(); });
   function desenhar() {
     meio.replaceChildren(...(vendo ? vitrine() : listaItens()));
     $("#ver-produtos").textContent = vendo && v.itens.length ? `Ver a lista (${pecas()})` : "Ver produtos"; $("#ver-produtos").hidden = vendo && !v.itens.length;
-    lado(); $("#total").textContent = brl(total()); $("#concluir").disabled = !v.itens.length; $("#concluir").textContent = VERBO; $("#limpar").hidden = !v.itens.length && !O; salvar();
+    lado(); $("#total").textContent = brl(total()); $("#concluir").disabled = !v.itens.length; $("#limpar").hidden = revisando || (!v.itens.length && !O); salvar();
+    const duas = celular.matches;
+    $(".pdv").classList.toggle("revisando", revisando); $(".pdv").classList.toggle("sem-pecas", !v.itens.length);
+    $("#titulo").textContent = revisando ? "Revisar" : titulo; $("#voltar").hidden = !revisando; $(".pdv .busca").hidden = revisando;
+    $("#concluir").textContent = duas && !revisando ? "Continuar" : duas && D.tipo === "venda" ? "Receber" : VERBO;
+    $("#rotulo-total").textContent = duas && v.itens.length ? `${pecas()} peça${pecas() > 1 ? "s" : ""}` : "Total";
   }
   vendo = !v.itens.length; desenhar(); procurar();
 })();

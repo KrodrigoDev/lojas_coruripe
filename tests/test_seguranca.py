@@ -121,3 +121,15 @@ def test_texto_do_usuario_nao_vira_html(w):
     w.sql("INSERT INTO categoria (nome) VALUES ('</script><b>x')")
     for u in ("/vender", "/produtos", "/produtos/1", "/estoque"):
         assert "<script>alert" not in w.gil.get(u).text and "</script><b>" not in w.gil.get(u).text
+
+
+def test_captcha_liberado_so_quando_configurado(w):
+    w.app.config["TURNSTILE_SITE_KEY"] = ""
+    r = w.app.test_client().get("/entrar")
+    assert "cf-turnstile" not in r.text and "cloudflare" not in r.headers["Content-Security-Policy"]
+    w.app.config["TURNSTILE_SITE_KEY"] = "chave"
+    try:
+        r = w.app.test_client().get("/entrar")
+        assert 'data-size="flexible"' in r.text and "frame-src 'self' https://challenges.cloudflare.com" in r.headers["Content-Security-Policy"]
+    finally:
+        w.app.config["TURNSTILE_SITE_KEY"] = ""

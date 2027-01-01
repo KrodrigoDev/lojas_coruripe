@@ -19,6 +19,7 @@ TOPICOS = [
                 "No fim, toque em **Recibo** para imprimir ou salvar em PDF."],
      "dicas": ["O caixa precisa estar aberto para concluir a venda.",
                "Se você sair da tela no meio, as peças escolhidas ficam guardadas neste aparelho.",
+               "No celular, toque em **Continuar** depois de escolher as peças: cliente, desconto, entrega e vendedor ficam na tela seguinte.",
                "Tamanho em cinza está sem estoque nesta loja."]},
     {"id": "pagamento", "grupo": "Vender", "icone": "cartao", "perfil": "vendedor", "titulo": "Receber em mais de uma forma",
      "resumo": "Dividir o pagamento, dar troco e parcelar.", "ir": ("vendas.nova", "Ir para Vender"),
