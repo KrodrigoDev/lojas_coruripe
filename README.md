@@ -1,4 +1,6 @@
-# ERP Lojas Coruripe
+# Cabide
+
+ERP para lojas de roupa. O nome vem de `NOME_SISTEMA`; sem a variável, é Cabide.
 
 Venda, caixa, estoque por cor e tamanho, trocas, compras e relatórios. Feito para tablet.
 

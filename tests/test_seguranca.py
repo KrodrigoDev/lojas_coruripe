@@ -133,3 +133,8 @@ def test_captcha_liberado_so_quando_configurado(w):
         assert 'data-size="flexible"' in r.text and "frame-src 'self' https://challenges.cloudflare.com" in r.headers["Content-Security-Policy"]
     finally:
         w.app.config["TURNSTILE_SITE_KEY"] = ""
+
+
+def test_nome_do_sistema_vem_da_configuracao(w):
+    r = w.app.test_client().get("/entrar").text
+    assert "<h1>Cabide</h1>" in r and "Entrar · Cabide</title>" in r and "Coruripe" not in r

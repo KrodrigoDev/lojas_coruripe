@@ -1,4 +1,4 @@
-"""ERP Lojas Coruripe."""
+"""Cabide, ERP para lojas de roupa."""
 import logging
 
 from flask import Flask, g, jsonify, render_template
@@ -35,7 +35,7 @@ def create_app(extra=None):
     app.after_request(seguranca.depois)
     for nome in ("brl", "numero", "pct", "dh", "hora", "dia", "negrito"):
         app.add_template_filter(getattr(util, nome))
-    app.jinja_env.globals.update(pode=seguranca.pode, hoje=util.hoje, aviso_mensalidade=aviso)
+    app.jinja_env.globals.update(pode=seguranca.pode, hoje=util.hoje, aviso_mensalidade=aviso, sistema=app.config["NOME_SISTEMA"])
     app.jinja_env.trim_blocks = app.jinja_env.lstrip_blocks = True
 
     app.register_error_handler(util.ErroNegocio, seguranca.erro_na_tela)

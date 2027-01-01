@@ -28,6 +28,7 @@ def carregar():
         raise RuntimeError("Preencha SECRET_KEY no .env com pelo menos 32 caracteres (veja o .env.example).")
     proxy = _ligado("ATRAS_DE_PROXY")
     return {
+        "NOME_SISTEMA": os.getenv("NOME_SISTEMA", "").strip() or "Cabide",
         "DATABASE_URL": url_do_banco(),
         "SECRET_KEY": chave,
         "SESSAO_HORAS": int(os.getenv("SESSAO_HORAS") or 12),

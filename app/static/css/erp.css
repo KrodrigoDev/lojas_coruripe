@@ -143,6 +143,14 @@ dialog .cab { display: flex; align-items: center; gap: 12px; margin-bottom: 18px
 
 /* entrada */
 .porta { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--fundo-2); } .porta .caixa { background: var(--fundo); border: 1px solid var(--linha); border-radius: 22px; padding: 34px; width: min(430px, 100%); } .porta h1 { margin-bottom: 4px; } .porta .suave { margin-bottom: 22px; }
+/* login: uma etiqueta de roupa pendurada; o barbante estica para deixar a etiqueta no meio */
+.pendurada { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; padding: 0 12px; background: #0b2f7d; }
+.pendurada .corda { flex: 1 0 64px; max-height: 220px; width: 76px; min-height: 64px; display: block; } .pendurada::after { content: ""; flex: 1 0 24px; }
+.pendurada .tag { position: relative; width: min(480px, 100%); background: var(--fundo); padding: 28px 48px 32px; clip-path: polygon(64px 0, calc(100% - 64px) 0, 100% 64px, 100% 100%, 0 100%, 0 64px); }
+.pendurada .no { display: block; margin: -28px auto 14px; } .pendurada h1 { text-align: center; font-size: 52px; font-weight: 800; letter-spacing: -.04em; line-height: 1.05; overflow-wrap: anywhere; } .pendurada .chamada { text-align: center; color: var(--suave); margin: 8px 0 20px; }
+.pendurada .ajuda { text-align: center; } .pendurada .barras { display: block; margin: 2px auto 0; fill: var(--tinta); } .cf-turnstile { min-height: 65px; }
+@media (max-width: 620px) { .pendurada .tag { padding-inline: 18px; } }
+@media (max-height: 760px) { .pendurada .barras { display: none; } }
 
 /* papel */
 .papel { max-width: 380px; margin: 24px auto; padding: 0 16px; font-size: 14px; } .papel .nao-imprime { margin-bottom: 20px; } .papel h1 { font-size: 20px; text-align: center; } .papel .centro { text-align: center; } .papel hr { border: 0; border-top: 1px dashed var(--controle); margin: 12px 0; } .papel table { width: 100%; border-collapse: collapse; } .papel td { padding: 4px 0; vertical-align: top; }
